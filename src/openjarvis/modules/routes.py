@@ -539,7 +539,9 @@ def list_integrations(mgr: WorkspaceManager = Depends(manager)) -> dict[str, Any
     return {
         "workspace": {"id": ws.id, "name": ws.name, "kind": ws.kind},
         "monitoring": integrations.MONITORING,
-        "items": integrations.listing(mgr.runtime(), mgr.personal_store),
+        "items": integrations.listing(
+            mgr.runtime(), mgr.personal_store, mgr.executive.calendar()
+        ),
     }
 
 
@@ -550,6 +552,13 @@ def check_integration(
     from openjarvis.modules import integrations
 
     try:
-        return integrations.check(cap_id, mgr.runtime(), mgr.personal_store)
+        return integrations.check(
+            cap_id, mgr.runtime(), mgr.personal_store, mgr.executive.calendar()
+        )
     except KeyError:
         raise HTTPException(404, "No such integration.") from None
+
+
+from openjarvis.modules.executive.routes import router as executive_router  # noqa: E402
+
+router.include_router(executive_router)

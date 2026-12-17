@@ -30,6 +30,7 @@ OpenJarvis into a multi-user, multi-workspace AI operating system.
 | [0011](adr/0011-modules-and-store.md) | Modules, approvals inbox, and the Store (Shopify) | Accepted |
 | [0012](adr/0012-markets-module.md) | Markets module: stock and crypto research | Accepted |
 | [0013](adr/0013-workspaces-notifications-integrations.md) | Workspaces in one install, notifications, integrations and safer keys | Accepted |
+| [0014](adr/0014-executive-memory-routing.md) | Executive layer (plan, goals, briefings, recommendations), memory, model routing and budgets, read-only calendar | Accepted |
 
 **Status meanings:**
 - *Proposed:* the recommended direction, not yet approved.

@@ -59,7 +59,24 @@ Try: "How's my watchlist doing?", "Tell me about Nvidia: what are analysts sayin
 
 It's research only: Alfred won't trade, and he won't tell you what to buy or sell.
 
-## 5. Try it
+## 5. Your day: goals, plan, briefings (5 minutes)
+
+1. **Operate → Today and goals:** add a few goals and when they're for (today, this week, this quarter…). Or say "Alfred, add a goal to…".
+2. Set when the **morning** and **evening** briefings pop up, and the day for the **weekly review**.
+3. Ask "What should I do today?". Alfred gives a ranked list with the reason and source for each. Ask again later and he tells you what changed.
+4. **Memory:** Alfred remembers only what you ask him to ("remember that my supplier ships on Tuesdays"). You can search, edit and delete it there. He refuses to store passwords, keys or card numbers.
+5. **Settings → AI costs:** set a daily and monthly limit (start with $3 and $40). If you have a local model (Ollama), pick it under "When a limit is reached" so Alfred keeps working for free; otherwise he pauses and asks.
+
+### Optional: Google Calendar (read-only, 10 minutes)
+
+1. Go to **console.cloud.google.com**, create a project (free), and enable the **Google Calendar API**.
+2. **APIs & Services → OAuth consent screen:** External, add yourself as a test user.
+3. **Credentials → Create credentials → OAuth client ID → Desktop app.** Copy the client ID and secret.
+4. In Alfred (Personal workspace): **Today and goals → Google Calendar**, paste both, click **Connect (read-only)** and approve in the Google tab.
+
+Alfred only asks to *read* your calendar; he can't add, change or delete events.
+
+## 6. Try it
 
 Say "Hey Alfred", then:
 
@@ -69,6 +86,7 @@ Say "Hey Alfred", then:
 - "Put [a product] up to [price]." Then: "Yes, approve it."
 - "I restocked [a product], set it to 40." Then approve it in **Approvals**, or say "approve it".
 - "Order 1042 shipped with YunExpress, tracking YT123." The customer gets Shopify's shipping email once you approve.
+- "What should I do today?" / "Give me my evening briefing." / "Remember that…"
 
 Nothing in your shop changes until you approve it, either on the **Approvals** page or by saying "yes, approve it" straight after Alfred asks. On the Approvals page you can also **Change** the details first (for example a different price) or put it off **Later**. Approvals from every workspace show there, labelled.
 

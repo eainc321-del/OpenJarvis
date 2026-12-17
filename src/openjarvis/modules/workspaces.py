@@ -114,6 +114,21 @@ class WorkspaceManager:
         )
         self.agent: Any = None
         self._upgrade()
+        from openjarvis.modules.approval_tools import Heard
+        from openjarvis.modules.executive.service import Executive
+
+        # Goals, plans, briefings, recommendations, memory (ADR 0014).
+        self.executive = Executive(self)
+        self.heard = Heard()  # the owner's latest words, for the executive tools
+        from openjarvis.modules.model_router import ModelRouter
+
+        # Which model answers, what it costs, and the budget.
+        self._queued: list[dict] = []
+        self.router = ModelRouter(
+            self.home, clock=lambda: self.clock(), notify=self._queue_alert
+        )
+        self.router.workspace = lambda: self.active().id
+        self.executive.spend = self.router.week_text
 
     # -- the file -------------------------------------------------------------
 
@@ -282,6 +297,7 @@ class WorkspaceManager:
             self._write(data)
             self._runtimes.pop(ws_id, None)
             shutil.rmtree(self._folder(ws_id), ignore_errors=True)
+            self.executive.forget_workspace(ws_id)
         self.sync_agent()
 
     # -- runtimes -------------------------------------------------------------
@@ -315,6 +331,46 @@ class WorkspaceManager:
             self.agent = agent
         if self.agent is not None:
             self.runtime().sync_agent(self.agent)
+            self._sync_executive(self.agent)
+
+    def _queue_alert(self, alert: dict) -> None:
+        with self._lock:
+            if all(a["id"] != alert["id"] for a in self._queued):
+                self._queued.append(alert)
+
+    def install_router(self, app: Any) -> None:
+        """Route the server's model calls (idempotent; cheap to repeat)."""
+        self.router.install(getattr(app.state, "engine", None))
+        agent = getattr(app.state, "agent", None)
+        self.router.install(getattr(agent, "_engine", None))
+
+    def _sync_executive(self, agent: Any) -> None:
+        """The executive tools are always there, for the active workspace."""
+        from openjarvis.modules.executive.tools import TOOL_NAMES, executive_tools
+
+        tools = getattr(agent, "_tools", None)
+        table = getattr(getattr(agent, "_executor", None), "_tools", None)
+        if not isinstance(tools, list) or not isinstance(table, dict):
+            return  # not an agent that runs tools
+        tools[:] = [t for t in tools if getattr(t, "tool_id", "") not in TOOL_NAMES]
+        for name in TOOL_NAMES:
+            table.pop(name, None)
+        for tool in executive_tools(self.executive, self.active(), self.heard):
+            tools.append(tool)
+            table[tool.spec.name] = tool
+        if getattr(agent, "_jos_exec_heard", None) is not self.heard:
+            try:
+                inner = agent.run
+                heard = self.heard
+
+                def run(input, *args, **kwargs):  # noqa: A002 - agent signature
+                    heard.note(input)
+                    return inner(input, *args, **kwargs)
+
+                agent.run = run
+                agent._jos_exec_heard = heard
+            except Exception:  # noqa: BLE001 - an agent we can't wrap
+                logger.debug("Could not watch agent input", exc_info=True)
 
     def prompt_note(self) -> str:
         ws = self.active()
@@ -327,7 +383,7 @@ class WorkspaceManager:
             "Personal matters (investments, health) belong to the Personal "
             "workspace: if asked, say the owner can switch to it."
         )
-        return f"{where} {note}".strip()
+        return f"{where} {note} {self.executive.prompt_note(ws)}".strip()
 
     # -- approvals across workspaces ------------------------------------------
 
@@ -384,7 +440,12 @@ class WorkspaceManager:
             # "N waiting for your approval" is out of date once all are answered.
             self.notifications.mark_read(category="approvals")
         daily = self._daily_briefing()
-        return self.notifications.ingest(([daily] if daily else []) + current)
+        later = self.executive.due()
+        with self._lock:
+            queued, self._queued = self._queued, []
+        return self.notifications.ingest(
+            ([daily] if daily else []) + later + queued + current
+        )
 
     def briefing(self) -> str:
         parts = []
@@ -417,7 +478,7 @@ class WorkspaceManager:
     def _daily_briefing(self) -> Optional[dict]:
         """Once a day, at or after the chosen time (or when the PC comes on)."""
         when = self.briefing_time()
-        if not when or not any(rt.any_active() for rt in self.runtimes()):
+        if not when or not self.executive.has_anything():
             return None
         now = self.clock()
         hour, minute = (int(x) for x in when.split(":"))
@@ -431,9 +492,10 @@ class WorkspaceManager:
                 return None
             data["briefing"] = {**b, "last_given": today}
             self._write(data)
-        text = self.briefing()
-        if not text:
+        b = self.executive.briefing("morning")
+        if not b["sections"]:
             return None
+        text = b["spoken"]
         return {
             "id": f"briefing:{today}",
             "title": "Your morning briefing",

@@ -153,12 +153,12 @@ CATALOGUE: tuple[Capability, ...] = (
         "google_calendar",
         "Google Calendar",
         "Communications",
-        "any",
-        reads="Events",
-        writes="Events (each one waits for your yes)",
-        auth="Google sign-in",
+        "personal",
+        reads="Today's and tomorrow's events (read-only)",
+        writes="None: ALFRED asks Google for read-only access",
+        auth="Your own Google OAuth client (free), then Google sign-in",
         cost="Free",
-        phase="D",
+        notes="Used for today's plan and briefings.",
     ),
     Capability(
         "meta_ads",
@@ -347,7 +347,7 @@ def _from_health(key: str, configured_msg: str) -> dict:
     return out
 
 
-def status_for(cap: Capability, rt, personal_store=None) -> dict:
+def status_for(cap: Capability, rt, personal_store=None, calendar=None) -> dict:
     """The light for one service, as seen from the workspace ``rt``."""
     if cap.phase:
         return {
@@ -392,6 +392,13 @@ def status_for(cap: Capability, rt, personal_store=None) -> dict:
                 "message": "Add a free Finnhub key on the Markets page to see stocks.",
             }
         return _from_health(cap.id, "Ready; not called yet.")
+    if cap.id == "google_calendar":
+        if calendar is None or not calendar.connected():
+            return {
+                "status": CONFIG_REQUIRED,
+                "message": "Connect it on the Executive page (read-only).",
+            }
+        return _from_health("google_calendar", "Connected; not read yet.")
     if cap.id == "anthropic":
         if _cloud_keys().get("ANTHROPIC_API_KEY"):
             return {
@@ -414,23 +421,24 @@ def status_for(cap: Capability, rt, personal_store=None) -> dict:
     return {"status": CONFIG_REQUIRED, "message": ""}
 
 
-def listing(rt, personal_store=None) -> list[dict]:
+def listing(rt, personal_store=None, calendar=None) -> list[dict]:
     return [
-        {**cap.record(), **status_for(cap, rt, personal_store)} for cap in CATALOGUE
+        {**cap.record(), **status_for(cap, rt, personal_store, calendar)}
+        for cap in CATALOGUE
     ]
 
 
-def check(cap_id: str, rt, personal_store=None) -> dict:
+def check(cap_id: str, rt, personal_store=None, calendar=None) -> dict:
     """Make one real, read-only call now and report what happened."""
     cap = BY_ID.get(cap_id)
     if cap is None:
         raise KeyError(cap_id)
-    before = status_for(cap, rt, personal_store)
+    before = status_for(cap, rt, personal_store, calendar)
     if before["status"] in (PLANNED, CONFIG_REQUIRED):
         return {**cap.record(), **before}
     if before.get("off"):
         return {**cap.record(), **before}
-    key, call = _probe(cap.id, rt)
+    key, call = _probe(cap.id, rt, calendar)
     if call is not None:
         try:
             call()
@@ -438,10 +446,10 @@ def check(cap_id: str, rt, personal_store=None) -> dict:
             HEALTH.failed(key, str(exc))
         else:
             HEALTH.ok(key)
-    return {**cap.record(), **status_for(cap, rt, personal_store)}
+    return {**cap.record(), **status_for(cap, rt, personal_store, calendar)}
 
 
-def _probe(cap_id: str, rt):
+def _probe(cap_id: str, rt, calendar=None):
     if cap_id == "shopify":
         return shopify_key(
             rt.store.credentials().shop
@@ -453,4 +461,13 @@ def _probe(cap_id: str, rt):
 
         key = rt.markets.secrets.get_secret(SECRET_FINNHUB)
         return "finnhub", lambda: rt.markets.stocks_factory(key).quote("AAPL")
+    if cap_id == "google_calendar" and calendar is not None:
+        from datetime import date
+
+        # events() records its own health; clear the cache so this is a real call.
+        def read():
+            calendar._cache.clear()
+            return calendar.events(date.today())
+
+        return "google_calendar", read
     return cap_id, None

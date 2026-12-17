@@ -44,7 +44,8 @@ class Category:
 
 CATEGORIES: tuple[Category, ...] = (
     Category("approvals", "Approvals waiting", "high", "core"),
-    Category("briefing", "Daily briefing", "high", "core"),
+    Category("briefing", "Briefings (morning, evening, weekly)", "high", "core"),
+    Category("budget", "AI budget warnings", "high", "core"),
     Category("store.late", "Orders not shipped in time", "high", "store"),
     Category("store.return", "Return requests", "medium", "store"),
     Category("store.low", "Low stock", "medium", "store"),

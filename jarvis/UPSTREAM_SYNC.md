@@ -84,3 +84,5 @@ Keep this list current. It is the checklist for every upstream merge.
 | `frontend/src/components/ApprovalBell.tsx` | Hidden while no agent tool call waits (the OS shell has its own notifications bell) | A |
 | `pyproject.toml`, `uv.lock` | New `alfred` extra (`keyring` on Windows) | A |
 | `.github/workflows/secret-scan.yml`, `.gitleaks.toml` | New: gitleaks secret scan on every push and pull request | A |
+| `frontend/src/App.tsx` | Routes `/executive`, `/memory`, `/costs` | B |
+| `tests/personal/test_store_module.py` | Executive tools are always present, so tool-set checks subtract them | B |

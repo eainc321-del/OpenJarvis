@@ -11,6 +11,9 @@ import { MarketsPage } from './os/pages/MarketsPage';
 import { ApprovalsPage } from './os/pages/ApprovalsPage';
 import { NotificationsPage } from './os/pages/NotificationsPage';
 import { IntegrationsPage } from './os/pages/IntegrationsPage';
+import { ExecutivePage } from './os/pages/ExecutivePage';
+import { MemoryPage } from './os/pages/MemoryPage';
+import { CostsPage } from './os/pages/CostsPage';
 import { WorkspacesPage } from './os/pages/WorkspacesPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -214,6 +217,9 @@ export default function App() {
           <Route path="approvals" element={<ApprovalsPage />} />
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="integrations" element={<IntegrationsPage />} />
+          <Route path="executive" element={<ExecutivePage />} />
+          <Route path="memory" element={<MemoryPage />} />
+          <Route path="costs" element={<CostsPage />} />
           <Route path="workspaces" element={<WorkspacesPage />} />
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="settings" element={<SettingsPage />} />

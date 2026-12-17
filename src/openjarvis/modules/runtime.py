@@ -200,6 +200,10 @@ def get_manager(app):
             app.state.personal_store = secrets
         mgr = WorkspaceManager(get_config_dir(), secrets)
         app.state.workspaces = mgr
+    try:
+        mgr.install_router(app)
+    except Exception:  # noqa: BLE001 - never block the owner's settings
+        logger.debug("Could not route model calls", exc_info=True)
     return mgr
 
 

@@ -11,6 +11,7 @@ import { useAppStore } from '../../lib/store';
 import { IntelligenceCore } from '../core/IntelligenceCore';
 import { CORE_STATES, useCoreState, useCoreStore } from '../core/core-state';
 import { setPendingDraft } from '../draft';
+import { ContextCard } from '../executive/ContextCard';
 import { personalApi, voiceLabel, type AssistantSettings } from '../personal/api';
 import { useProfile } from '../personal/profile';
 
@@ -213,6 +214,7 @@ export function CommandPage() {
 
         {/* Right column */}
         <div className="flex flex-col gap-5 order-3">
+          <ContextCard />
           <Panel
             title="Agents"
             icon={<Bot size={15} />}

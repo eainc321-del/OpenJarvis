@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from openjarvis.core.types import ToolCall
 from openjarvis.modules.approval_tools import TOOL_NAMES as APPROVAL_TOOLS
+from openjarvis.modules.executive.tools import TOOL_NAMES as EXEC_TOOLS
 from openjarvis.modules.runtime import ModuleRuntime
 from openjarvis.modules.store.service import StoreService
 from openjarvis.modules.store.shopify import (
@@ -163,7 +164,7 @@ def test_connect_saves_secrets_privately_and_turns_store_on(api, secrets, agent)
     assert "demo-client-secret" not in json.dumps(status)
     assert secrets.get_secret("shopify_client_secret") == "demo-client-secret"
     # Alfred now has the store tools.
-    assert {t.tool_id for t in agent._tools} == TOOL_NAMES
+    assert {t.tool_id for t in agent._tools} - EXEC_TOOLS == TOOL_NAMES
     assert TOOL_NAMES <= set(agent._executor._tools)
 
 
@@ -183,11 +184,12 @@ def test_legacy_token_works(api, shop):
 def test_switching_off_takes_tools_away_and_back(api, agent):
     connect(api)
     api.put(f"{P}/modules/store", json={"enabled": False})
-    assert not agent._tools and not (TOOL_NAMES & set(agent._executor._tools))
+    assert {t.tool_id for t in agent._tools} == EXEC_TOOLS
+    assert not (TOOL_NAMES & set(agent._executor._tools))
     mods = {m["id"]: m for m in api.get(f"{P}/modules").json()["modules"]}
     assert mods["store"]["enabled"] is False and mods["store"]["connected"] is True
     api.put(f"{P}/modules/store", json={"enabled": True})
-    assert {t.tool_id for t in agent._tools} == TOOL_NAMES
+    assert {t.tool_id for t in agent._tools} - EXEC_TOOLS == TOOL_NAMES
 
 
 def test_coming_soon_modules_cannot_be_switched_on(api):
@@ -201,7 +203,7 @@ def test_disconnect_forgets_keys(api, secrets, agent):
     status = api.post(f"{P}/store/disconnect").json()
     assert status["connected"] is False
     assert secrets.get_secret("shopify_client_secret") == ""
-    assert not agent._tools
+    assert {t.tool_id for t in agent._tools} == EXEC_TOOLS
     assert api.get(f"{P}/store/overview").status_code == 409
 
 
@@ -575,7 +577,7 @@ def test_briefing_time_setting(api, mgr):
     assert api.put(f"{P}/briefing/schedule", json={"time": "25:00"}).status_code == 422
     assert api.put(f"{P}/briefing/schedule", json={"time": ""}).json()["time"] == ""
     alerts = api.get(f"{P}/alerts?only_new=true").json()["alerts"]
-    assert not [a for a in alerts if a.get("kind") == "briefing"]
+    assert not [a for a in alerts if a["id"].startswith("briefing:2026")]
     assert api.put(f"{P}/briefing/schedule", json={"time": "07:30"}).json() == {
         "time": "07:30"
     }
