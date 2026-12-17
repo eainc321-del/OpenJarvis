@@ -9,7 +9,7 @@ improvements without painful merges, so the fork follows the rules below
 ## Rules for new code
 
 1. **New features go in new packages.**
-   - Backend: `src/openjarvis/accounts/` (people, workspaces, roles, workspace settings; not `platform/`, which shadows the standard library), `src/openjarvis/realtime/` (voice), `src/openjarvis/automations/`, `src/openjarvis/workspaces/` (business packs).
+   - Backend: `src/openjarvis/personal/` (owner's name and assistant settings; avoid `platform/`, which shadows the standard library), `src/openjarvis/realtime/` (voice), `src/openjarvis/automations/`, `src/openjarvis/workspaces/` (business packs).
    - Frontend: `frontend/src/os/` (new shell, design system, core).
 2. **Extend through registries, not by editing upstream classes.** Use `AgentRegistry`, `ToolRegistry`, `ConnectorRegistry`, `TTSRegistry`, `SpeechRegistry`, `MemoryRegistry`, and so on.
 3. **When an upstream file must change, keep the change small**, and mark it with a comment containing `jarvis-os:` so it is easy to find during merges:
@@ -62,10 +62,10 @@ Keep this list current. It is the checklist for every upstream merge.
 | `src/openjarvis/intelligence/model_catalog.py` | Claude Opus/Sonnet/Haiku 5.5 entries | 0 |
 | `src/openjarvis/cli/_bootstrap.py` | Anthropic install default → `claude-opus-5-5` | 0 |
 | `desktop/` | Deleted (legacy duplicate of `frontend/src-tauri`, with a 74 MB binary) | 0 |
-| `src/openjarvis/server/app.py` | Registers the accounts router (`/v1/platform`) | 1 |
-| `frontend/src/App.tsx` | OS shell replaces `Layout`; Command at `/`, chat at `/chat`, workspace routes; dark by default | 1 |
+| `src/openjarvis/server/app.py` | Registers the personal router (`/v1/personal`) | 1 |
+| `frontend/src/App.tsx` | OS shell replaces `Layout`; Command at `/`, chat at `/chat`, assistant settings at `/assistant`; dark by default | 1 |
 | `frontend/src/main.tsx`, `index.html`, `vite.config.ts` | Geist font and OS theme; dark default; PWA colours; fonts never inlined | 1 |
-| `frontend/src/lib/store.ts` | Theme default `dark`; conversation history scoped per workspace (`setConversationScope`) | 1 |
+| `frontend/src/lib/store.ts` | Theme default `dark` | 1 |
 | `frontend/src/components/Chat/InputArea.tsx` | Starts from a prompt typed on the Command screen | 1 |
 | `frontend/src/components/Sidebar/*`, `pages/GetStartedPage.tsx` | Chat route `/` → `/chat` | 1 |
 | `frontend/src/lib/analytics-invitation.ts` | Server analytics lock also suppresses the first-run sharing dialog | 1 |

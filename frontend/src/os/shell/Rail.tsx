@@ -1,32 +1,31 @@
 import { useLocation, useNavigate } from 'react-router';
-import { LogOut } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { IntelligenceCore } from '../core/IntelligenceCore';
 import { useCoreState } from '../core/core-state';
-import { useSession } from '../workspace/session';
+import { useProfile } from '../personal/profile';
 import { Avatar } from './Avatar';
 import { NAV } from './nav';
-import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 
 export function Rail() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const coreState = useCoreState();
-  const user = useSession((s) => s.user);
-  const signOutProfile = useSession((s) => s.signOutProfile);
+  const profile = useProfile((s) => s.profile);
+  const assistantName = useProfile((s) => s.assistantName);
 
   return (
     <aside
       className="relative z-20 hidden md:flex flex-col shrink-0 h-full"
       style={{
-        width: 256,
+        width: 248,
         background: 'linear-gradient(180deg, rgba(13,19,25,0.92), rgba(10,15,20,0.92))',
         borderRight: '1px solid var(--color-border)',
       }}
     >
       <div className="flex items-center gap-2.5 px-5 h-[60px] shrink-0">
         <IntelligenceCore state={coreState} size={30} compact />
-        <span className="text-[16px] font-semibold tracking-tight" style={{ color: 'var(--color-text)' }}>
-          OpenJarvis
+        <span className="text-[16px] font-semibold tracking-tight truncate" style={{ color: 'var(--color-text)' }}>
+          {assistantName}
         </span>
         <span
           className="jos-mono text-[12px] px-1.5 rounded-md"
@@ -36,13 +35,9 @@ export function Rail() {
         </span>
       </div>
 
-      <div className="px-3 pb-3">
-        <WorkspaceSwitcher />
-      </div>
-
       <nav className="flex-1 overflow-y-auto px-3 pb-3" aria-label="Main">
         {NAV.map((section) => (
-          <div key={section.title} className="mt-3 first:mt-1">
+          <div key={section.title} className="mt-4 first:mt-2">
             <div className="jos-label px-3 pb-1.5">{section.title}</div>
             <div className="flex flex-col gap-0.5 pl-3">
               {section.items.map((item) => {
@@ -71,31 +66,24 @@ export function Rail() {
         ))}
       </nav>
 
-      {user && (
-        <div
-          className="flex items-center gap-3 px-4 py-3 shrink-0"
+      {profile && (
+        <button
+          type="button"
+          onClick={() => navigate('/assistant')}
+          className="flex items-center gap-3 px-4 py-3 shrink-0 text-left cursor-pointer hover:bg-[rgba(128,220,232,0.04)]"
           style={{ borderTop: '1px solid var(--color-border)' }}
+          title="Your name and assistant settings"
         >
-          <Avatar name={user.display_name} color={user.avatar_color} size={34} />
+          <Avatar name={profile.display_name} color="#80DCE8" size={34} />
           <div className="flex-1 min-w-0">
             <div className="text-[14px] truncate" style={{ color: 'var(--color-text)' }}>
-              {user.display_name}
+              {profile.display_name}
             </div>
-            <div className="text-[12px]" style={{ color: 'var(--color-text-tertiary)' }}>
-              {user.is_admin ? 'Administrator' : 'Member'}
+            <div className="flex items-center gap-1.5 text-[12px]" style={{ color: 'var(--color-text-tertiary)' }}>
+              <Lock size={11} /> Private to this computer
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => void signOutProfile()}
-            className="p-2 rounded-lg cursor-pointer hover:bg-[rgba(128,220,232,0.06)]"
-            style={{ color: 'var(--color-text-tertiary)' }}
-            title="Switch profile"
-            aria-label="Switch profile"
-          >
-            <LogOut size={16} />
-          </button>
-        </div>
+        </button>
       )}
     </aside>
   );

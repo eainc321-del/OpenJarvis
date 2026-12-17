@@ -20,7 +20,8 @@ OpenJarvis into a multi-user, multi-workspace AI operating system.
 | [0004](adr/0004-identity-provider.md) | Identity provider | Proposed: needs owner decision |
 | [0005](adr/0005-realtime-voice-transport.md) | Real-time voice transport | Proposed |
 | [0006](adr/0006-background-job-queue.md) | Background job queue | Proposed |
-| [0007](adr/0007-phase-1-shell-accounts-and-workspaces.md) | Phase 1 shell, accounts and workspaces | Accepted |
+| [0007](adr/0007-phase-1-shell-accounts-and-workspaces.md) | Phase 1 shell, accounts and workspaces | Superseded in part by 0008 |
+| [0008](adr/0008-one-private-install-per-person.md) | One private install per person | Accepted |
 
 **Status meanings:**
 - *Proposed:* the recommended direction, not yet approved.

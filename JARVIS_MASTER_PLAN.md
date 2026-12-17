@@ -662,14 +662,14 @@ Estimates assume one experienced full-stack developer working with AI assistance
 - Split the 4k-line pages into feature modules.
 - **Exit:** the existing features work in the new look; Lighthouse accessibility score ≥ 95; the core runs at 60 fps on a mid-range laptop.
 
-> **Status: first pass ready for design review (2026-12-17).** Scope was adjusted at the owner's request; see ADR 0007.
+> **Status: first pass ready for design review (2026-12-17).** Scope changed at the owner's request; see ADR 0007 and ADR 0008.
+> - **Model:** each family member gets their own private install on their own computer. There are no shared accounts, and business workspaces come later.
 > - **Done:**
->   - OS shell with rail, workspace switcher and top bar.
+>   - OS shell and navigation.
 >   - Command screen with the animated core, in six states with a preview control.
 >   - Palette and Geist font, dark by default.
->   - Accounts, profiles and workspaces with roles, brought forward from Phase 2.
->   - Per-workspace assistant settings, saved but not yet applied.
->   - Chats separated by workspace.
+>   - First-run name prompt.
+>   - Assistant settings (personality, voice, AI provider, privacy), saved but not yet applied.
 > - **Changed:** the core uses Canvas 2D instead of react-three-fiber (no new dependency).
 > - **Not done yet:**
 >   - removing the duplicate token system;

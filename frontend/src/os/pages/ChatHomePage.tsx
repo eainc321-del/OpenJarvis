@@ -3,12 +3,10 @@ import { Plus, Search } from 'lucide-react';
 import { ConversationList } from '../../components/Sidebar/ConversationList';
 import { useAppStore } from '../../lib/store';
 import { ChatPage } from '../../pages/ChatPage';
-import { useCurrentWorkspace } from '../workspace/session';
 
-/** Chat with this workspace's conversation history beside it. */
-export function ChatWorkspacePage() {
+/** Chat with the conversation history beside it. */
+export function ChatHomePage() {
   const [query, setQuery] = useState('');
-  const workspace = useCurrentWorkspace();
   const messages = useAppStore((s) => s.messages);
   const selectedModel = useAppStore((s) => s.selectedModel);
   const createConversation = useAppStore((s) => s.createConversation);
@@ -20,14 +18,7 @@ export function ChatWorkspacePage() {
         style={{ borderRight: '1px solid var(--color-border)', background: 'rgba(11,16,21,0.6)' }}
       >
         <div className="flex items-center justify-between px-4 pt-4 pb-3">
-          <div>
-            <div className="jos-label">Chats</div>
-            {workspace && (
-              <div className="text-[13px] mt-0.5" style={{ color: 'var(--color-text-tertiary)' }}>
-                Only in {workspace.name}
-              </div>
-            )}
-          </div>
+          <div className="jos-label">Chats</div>
           <button
             type="button"
             className="jos-btn h-8 px-2.5"

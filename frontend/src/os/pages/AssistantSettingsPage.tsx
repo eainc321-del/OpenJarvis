@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Info } from 'lucide-react';
 import { toast } from 'sonner';
-import { platformApi, type AssistantSettings } from '../workspace/platform-api';
-import { useCurrentWorkspace, useSession } from '../workspace/session';
+import { personalApi, type AssistantSettings } from '../personal/api';
+import { useProfile } from '../personal/profile';
 
-type Tab = 'personality' | 'voice' | 'ai' | 'privacy';
+type Tab = 'you' | 'personality' | 'voice' | 'ai' | 'privacy';
 const TABS: { id: Tab; label: string }[] = [
+  { id: 'you', label: 'You' },
   { id: 'personality', label: 'Personality' },
   { id: 'voice', label: 'Voice' },
   { id: 'ai', label: 'AI provider' },
@@ -73,33 +74,30 @@ function Toggle({ checked, onChange, disabled, label }: { checked: boolean; onCh
 }
 
 export function AssistantSettingsPage() {
-  const user = useSession((s) => s.user);
-  const workspace = useCurrentWorkspace();
+  const profile = useProfile((s) => s.profile);
+  const setProfileName = useProfile((s) => s.setName);
+  const settingsSaved = useProfile((s) => s.settingsSaved);
   const [tab, setTab] = useState<Tab>('personality');
   const [settings, setSettings] = useState<AssistantSettings | null>(null);
   const [saved, setSaved] = useState<string>('');
-  const [canEdit, setCanEdit] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [name, setName] = useState(profile?.display_name ?? '');
 
   useEffect(() => {
-    if (!user || !workspace) return;
-    setSettings(null);
-    platformApi
-      .settings(user.id, workspace.id)
+    personalApi
+      .settings()
       .then((r) => {
         setSettings(r.settings);
         setSaved(JSON.stringify(r.settings));
-        setCanEdit(r.can_edit);
       })
       .catch((e) => toast.error(e instanceof Error ? e.message : String(e)));
-  }, [user, workspace]);
+  }, []);
 
-  if (!user || !workspace) {
-    return <div className="p-10 text-[15px]" style={{ color: 'var(--color-text-secondary)' }}>Choose a workspace to see its assistant settings.</div>;
-  }
+  useEffect(() => setName(profile?.display_name ?? ''), [profile]);
 
-  const dirty = settings !== null && JSON.stringify(settings) !== saved;
-  const ro = !canEdit;
+  const nameDirty = name.trim() !== '' && name.trim() !== profile?.display_name;
+  const dirty = (settings !== null && JSON.stringify(settings) !== saved) || nameDirty;
+  const ro = false;
   const update = <K extends keyof AssistantSettings>(group: K, patch: Partial<AssistantSettings[K]>) =>
     setSettings((s) => (s ? { ...s, [group]: { ...s[group], ...patch } } : s));
 
@@ -107,9 +105,11 @@ export function AssistantSettingsPage() {
     if (!settings) return;
     setBusy(true);
     try {
-      const r = await platformApi.saveSettings(user.id, workspace.id, settings);
+      if (nameDirty) await setProfileName(name.trim());
+      const r = await personalApi.saveSettings(settings);
       setSettings(r.settings);
       setSaved(JSON.stringify(r.settings));
+      settingsSaved(r.settings);
       toast.success('Settings saved');
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
@@ -118,13 +118,18 @@ export function AssistantSettingsPage() {
     }
   };
 
+  const discard = () => {
+    setSettings(JSON.parse(saved));
+    setName(profile?.display_name ?? '');
+  };
+
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="mx-auto max-w-[1000px] px-6 lg:px-10 py-8">
-        <div className="jos-label">{workspace.name}</div>
-        <h1 className="mt-2 text-[28px] font-semibold tracking-tight" style={{ color: 'var(--color-text)' }}>Assistant settings</h1>
+        <div className="jos-label">Settings</div>
+        <h1 className="mt-2 text-[28px] font-semibold tracking-tight" style={{ color: 'var(--color-text)' }}>Assistant</h1>
         <p className="mt-1.5 text-[15px]" style={{ color: 'var(--color-text-secondary)' }}>
-          How the assistant behaves in this workspace only. Every business can have its own name, voice, AI provider and privacy rules.
+          Your assistant's name, personality, voice, AI provider and privacy. These settings are stored only on this computer.
         </p>
 
         <div
@@ -133,9 +138,8 @@ export function AssistantSettingsPage() {
         >
           <Info size={17} className="shrink-0 mt-0.5" style={{ color: 'var(--color-warning)' }} />
           <span>
-            Design preview. These choices are saved now and take effect when voice and AI providers are connected in a later phase.
-            Nothing here sends data anywhere yet.
-            {ro && ' You can view these settings; only owners and admins can change them.'}
+            Voice, personality and AI provider choices are saved now and take effect in a later phase, when voice and providers are connected.
+            The assistant's name shows in the app right away.
           </span>
         </div>
 
@@ -160,9 +164,14 @@ export function AssistantSettingsPage() {
           <p className="py-10 text-[15px]" style={{ color: 'var(--color-text-tertiary)' }}>Loading…</p>
         ) : (
           <div className="jos-panel mt-6 px-6 pb-2 pt-1">
+            {tab === 'you' && (
+              <Row label="Your name" hint="What the app calls you. Stored only on this computer.">
+                <input className="jos-input" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} aria-label="Your name" />
+              </Row>
+            )}
             {tab === 'personality' && (
               <>
-                <Row label="Assistant name" hint="What the assistant calls itself in this workspace.">
+                <Row label="Assistant name" hint="What the assistant calls itself.">
                   <input className="jos-input" disabled={ro} maxLength={40} value={settings.personality.assistant_name} onChange={(e) => update('personality', { assistant_name: e.target.value })} />
                 </Row>
                 <Row label="How to address you" hint="Leave blank to use your name.">
@@ -233,7 +242,7 @@ export function AssistantSettingsPage() {
                 <Row label="Default model" hint="Leave blank to let the system choose.">
                   <input className="jos-input" disabled={ro} maxLength={200} value={settings.ai.default_model} onChange={(e) => update('ai', { default_model: e.target.value })} />
                 </Row>
-                <Row label="Allow cloud models" hint="When off, nothing from this workspace is sent to a cloud AI.">
+                <Row label="Allow cloud models" hint="When off, nothing is sent to a cloud AI.">
                   <Toggle label="Allow cloud models" disabled={ro} checked={settings.ai.allow_cloud} onChange={(v) => update('ai', { allow_cloud: v })} />
                 </Row>
                 <Row label="Monthly budget (USD)" hint="Blank for no limit.">
@@ -258,9 +267,6 @@ export function AssistantSettingsPage() {
                     <option value="local_only">Local only</option>
                   </select>
                 </Row>
-                <Row label="Share memory with other workspaces" hint="Off keeps what the assistant learns here inside this business.">
-                  <Toggle label="Share memory" disabled={ro} checked={settings.privacy.share_memory_across_workspaces} onChange={(v) => update('privacy', { share_memory_across_workspaces: v })} />
-                </Row>
               </>
             )}
           </div>
@@ -269,7 +275,7 @@ export function AssistantSettingsPage() {
         {!ro && settings && (
           <div className="mt-5 flex items-center justify-end gap-3">
             {dirty && <span className="text-[14px]" style={{ color: 'var(--color-text-tertiary)' }}>Unsaved changes</span>}
-            <button type="button" className="jos-btn" disabled={!dirty || busy} onClick={() => setSettings(JSON.parse(saved))}>Discard</button>
+            <button type="button" className="jos-btn" disabled={!dirty || busy} onClick={discard}>Discard</button>
             <button type="button" className="jos-btn jos-btn-primary" disabled={!dirty || busy} onClick={save}>{busy ? 'Saving…' : 'Save settings'}</button>
           </div>
         )}

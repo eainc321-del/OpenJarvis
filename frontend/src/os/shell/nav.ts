@@ -1,7 +1,6 @@
 import {
   Activity,
   Bot,
-  Building2,
   Database,
   LayoutGrid,
   MessageSquare,
@@ -41,16 +40,10 @@ export const NAV: NavSection[] = [
     ],
   },
   {
-    title: 'Workspace',
+    title: 'Settings',
     items: [
-      { path: '/workspace/assistant', label: 'Assistant settings', icon: SlidersHorizontal },
-      { path: '/workspaces', label: 'Workspaces & people', icon: Building2 },
-    ],
-  },
-  {
-    title: 'System',
-    items: [
-      { path: '/settings', label: 'System settings', icon: Settings2 },
+      { path: '/assistant', label: 'Assistant', icon: SlidersHorizontal },
+      { path: '/settings', label: 'System', icon: Settings2 },
       { path: '/get-started', label: 'Get started', icon: Rocket },
     ],
   },

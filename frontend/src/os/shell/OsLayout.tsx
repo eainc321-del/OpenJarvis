@@ -4,21 +4,21 @@ import { ApprovalBell } from '../../components/ApprovalBell';
 import { checkHealth } from '../../lib/api';
 import { useAppStore } from '../../lib/store';
 import { useCoreStore } from '../core/core-state';
-import { LoadingScreen, OfflineScreen, ProfilePicker, SetupScreen } from '../workspace/Onboarding';
-import { useSession } from '../workspace/session';
+import { LoadingScreen, OfflineScreen, SetupScreen } from '../personal/Onboarding';
+import { useProfile } from '../personal/profile';
 import { Rail } from './Rail';
 import { TopBar } from './TopBar';
 
 /** jarvis-os: the OS shell. Replaces the upstream Layout. */
 export function OsLayout() {
-  const phase = useSession((s) => s.phase);
-  const boot = useSession((s) => s.boot);
+  const phase = useProfile((s) => s.phase);
+  const boot = useProfile((s) => s.boot);
   const [apiReachable, setApiReachable] = useState<boolean | null>(null);
   const isStreaming = useAppStore((s) => s.streamState.isStreaming);
   const setLive = useCoreStore((s) => s.setLive);
 
   useEffect(() => {
-    boot().catch(() => useSession.setState({ phase: 'offline' }));
+    void boot();
   }, [boot]);
 
   useEffect(() => {
@@ -40,7 +40,6 @@ export function OsLayout() {
   if (phase === 'loading') return <LoadingScreen />;
   if (phase === 'offline') return <OfflineScreen />;
   if (phase === 'setup') return <SetupScreen />;
-  if (phase === 'choose-profile') return <ProfilePicker />;
 
   return (
     <div className="jos-root relative flex h-full w-full overflow-hidden">

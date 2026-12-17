@@ -1,10 +1,9 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { Routes, Route } from 'react-router';
-// jarvis-os: OS shell, Command screen and workspace pages (Phase 1).
+// jarvis-os: OS shell, Command screen and assistant settings (Phase 1).
 import { OsLayout } from './os/shell/OsLayout';
 import { CommandPage } from './os/pages/CommandPage';
-import { ChatWorkspacePage } from './os/pages/ChatWorkspacePage';
-import { WorkspacesPage } from './os/pages/WorkspacesPage';
+import { ChatHomePage } from './os/pages/ChatHomePage';
 import { AssistantSettingsPage } from './os/pages/AssistantSettingsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -200,9 +199,8 @@ export default function App() {
       <Routes>
         <Route element={<OsLayout />}>
           <Route index element={<CommandPage />} />
-          <Route path="chat" element={<ChatWorkspacePage />} />
-          <Route path="workspaces" element={<WorkspacesPage />} />
-          <Route path="workspace/assistant" element={<AssistantSettingsPage />} />
+          <Route path="chat" element={<ChatHomePage />} />
+          <Route path="assistant" element={<AssistantSettingsPage />} />
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="get-started" element={<GetStartedPage />} />

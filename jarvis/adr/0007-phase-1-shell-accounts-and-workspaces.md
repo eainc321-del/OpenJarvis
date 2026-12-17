@@ -1,6 +1,6 @@
 # ADR 0007: Phase 1 shell, accounts and workspaces
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0008](0008-one-private-install-per-person.md) for accounts and workspaces; the shell and core decisions still stand
 - **Date:** 2026-12-17
 
 ## Context

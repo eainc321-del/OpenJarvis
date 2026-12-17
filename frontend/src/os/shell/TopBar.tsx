@@ -2,7 +2,6 @@ import { useLocation } from 'react-router';
 import { Command } from 'lucide-react';
 import { useAppStore } from '../../lib/store';
 import { CORE_STATES, useCoreState } from '../core/core-state';
-import { useCurrentWorkspace } from '../workspace/session';
 import { titleFor } from './nav';
 
 const STATE_COLOR: Record<string, string> = {
@@ -16,7 +15,6 @@ const STATE_COLOR: Record<string, string> = {
 
 export function TopBar({ apiReachable }: { apiReachable: boolean | null }) {
   const { pathname } = useLocation();
-  const workspace = useCurrentWorkspace();
   const coreState = useCoreState();
   const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const hint = CORE_STATES.find((s) => s.id === coreState)?.hint ?? '';
@@ -27,13 +25,6 @@ export function TopBar({ apiReachable }: { apiReachable: boolean | null }) {
       style={{ borderBottom: '1px solid var(--color-border)', background: 'rgba(9,13,18,0.55)', backdropFilter: 'blur(12px)' }}
     >
       <div className="flex items-center gap-2.5 min-w-0 text-[14px]">
-        {workspace && (
-          <>
-            <span className="jos-dot" style={{ background: workspace.accent }} />
-            <span className="truncate" style={{ color: 'var(--color-text-secondary)' }}>{workspace.name}</span>
-            <span style={{ color: 'var(--color-text-tertiary)' }}>/</span>
-          </>
-        )}
         <span className="font-medium truncate" style={{ color: 'var(--color-text)' }}>{titleFor(pathname)}</span>
       </div>
 

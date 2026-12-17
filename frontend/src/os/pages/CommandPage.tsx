@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { ArrowUp, Bot, Link2, MessageSquare, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { ArrowUp, Bot, Lock, MessageSquare, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import {
   fetchManagedAgents,
   fetchPendingApprovals,
@@ -11,7 +11,8 @@ import { useAppStore } from '../../lib/store';
 import { IntelligenceCore } from '../core/IntelligenceCore';
 import { CORE_STATES, useCoreState, useCoreStore } from '../core/core-state';
 import { setPendingDraft } from '../draft';
-import { useCurrentWorkspace, useSession } from '../workspace/session';
+import { personalApi, type AssistantSettings } from '../personal/api';
+import { useProfile } from '../personal/profile';
 
 function greeting(date = new Date()): string {
   const h = date.getHours();
@@ -49,8 +50,9 @@ function Empty({ children }: { children: ReactNode }) {
 
 export function CommandPage() {
   const navigate = useNavigate();
-  const user = useSession((s) => s.user);
-  const workspace = useCurrentWorkspace();
+  const profile = useProfile((s) => s.profile);
+  const assistantName = useProfile((s) => s.assistantName);
+  const [assistant, setAssistant] = useState<AssistantSettings | null>(null);
   const coreState = useCoreState();
   const preview = useCoreStore((s) => s.preview);
   const setPreview = useCoreStore((s) => s.setPreview);
@@ -66,6 +68,7 @@ export function CommandPage() {
   useEffect(() => {
     fetchManagedAgents().then(setAgents).catch(() => setAgents([]));
     fetchPendingApprovals().then(setApprovals).catch(() => setApprovals([]));
+    personalApi.settings().then((r) => setAssistant(r.settings)).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -83,7 +86,7 @@ export function CommandPage() {
     navigate('/chat');
   };
 
-  const firstName = user?.display_name.split(/\s+/)[0];
+  const firstName = profile?.display_name.split(/\s+/)[0];
   const hint = CORE_STATES.find((s) => s.id === coreState)?.hint ?? '';
   const running = agents?.filter((a) => a.status === 'running').length ?? 0;
   const attention = agents?.filter((a) => ['error', 'needs_attention', 'stalled', 'budget_exceeded'].includes(a.status)).length ?? 0;
@@ -93,23 +96,21 @@ export function CommandPage() {
       <div className="mx-auto max-w-[1400px] px-6 lg:px-10 py-8 grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)_300px]">
         {/* Left column */}
         <div className="flex flex-col gap-5 order-2 xl:order-1">
-          <Panel title="Workspace" icon={<SlidersHorizontal size={15} />}>
-            {workspace ? (
-              <>
-                <Stat label="Business" value={workspace.name} />
-                <Stat label="Type" value={workspace.kind_label} />
-                <Stat label="Your role" value={<span className="capitalize">{workspace.role}</span>} />
-                <Stat label="Chats here" value={conversations.length} />
-              </>
-            ) : (
-              <Empty>Running without workspaces. Chats are not separated by business.</Empty>
-            )}
+          <Panel
+            title="Assistant"
+            icon={<SlidersHorizontal size={15} />}
+            action={<button type="button" className="text-[13px] cursor-pointer hover:underline" style={{ color: 'var(--color-accent)' }} onClick={() => navigate('/assistant')}>Edit</button>}
+          >
+            <Stat label="Name" value={assistantName} />
+            <Stat label="Tone" value={<span className="capitalize">{assistant?.personality.formality ?? '—'}</span>} />
+            <Stat label="Voice" value={assistant ? (assistant.voice.enabled ? 'On' : 'Off') : '—'} />
+            <Stat label="Chats" value={conversations.length} />
           </Panel>
           <Panel title="Intelligence" icon={<MessageSquare size={15} />}>
             <Stat label="Engine" value={serverInfo?.engine || '—'} />
             <Stat label="Model" value={<span className="truncate max-w-[150px] inline-block align-bottom">{selectedModel || serverInfo?.model || '—'}</span>} />
             <p className="mt-2 text-[13px]" style={{ color: 'var(--color-text-tertiary)' }}>
-              Provider, voice and personality are chosen per workspace in Assistant settings.
+              Choose the AI provider, voice and personality in Assistant settings.
             </p>
           </Panel>
         </div>
@@ -117,7 +118,7 @@ export function CommandPage() {
         {/* Centre: the core */}
         <div className="flex flex-col items-center order-1 xl:order-2 min-w-0">
           <div className="text-center jos-enter">
-            <div className="jos-label">{workspace ? workspace.name : 'Command'}</div>
+            <div className="jos-label">{assistantName} · Command</div>
             <h1 className="mt-2 text-[30px] font-semibold tracking-tight" style={{ color: 'var(--color-text)' }}>
               {greeting()}{firstName ? `, ${firstName}` : ''}.
             </h1>
@@ -141,7 +142,7 @@ export function CommandPage() {
               <input
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
-                placeholder={workspace ? `Ask anything about ${workspace.name}…` : 'Ask anything…'}
+                placeholder={`Ask ${assistantName} anything…`}
                 aria-label="Ask the assistant"
                 className="flex-1 bg-transparent outline-none text-[16px]"
                 style={{ color: 'var(--color-text)' }}
@@ -198,7 +199,7 @@ export function CommandPage() {
             {agents === null ? (
               <Empty>Loading…</Empty>
             ) : agents.length === 0 ? (
-              <Empty>No agents yet. Business agents for each workspace arrive in a later phase.</Empty>
+              <Empty>No agents yet. Create one to run tasks in the background.</Empty>
             ) : (
               <>
                 <Stat label="Configured" value={agents.length} />
@@ -223,9 +224,10 @@ export function CommandPage() {
               </ul>
             )}
           </Panel>
-          <Panel title="Business systems" icon={<Link2 size={15} />}>
+          <Panel title="Privacy" icon={<Lock size={15} />}>
             <Empty>
-              None connected. Store, shipping, finance and course integrations are connected per workspace once you approve the design.
+              This copy is yours alone. Chats, memory and settings are stored on this computer and aren't shared with anyone else.
+ If you use a cloud AI model, what you send it goes to that provider.
             </Empty>
           </Panel>
         </div>

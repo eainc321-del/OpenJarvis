@@ -482,10 +482,10 @@ def create_app(
     app.include_router(upload_router)
     app.include_router(research_router)
     app.include_router(analytics_router)
-    # jarvis-os: accounts, workspaces and workspace settings (Phase 1).
-    from openjarvis.accounts.routes import router as platform_router
+    # jarvis-os: the owner's private profile and assistant settings.
+    from openjarvis.personal.routes import router as personal_router
 
-    app.include_router(platform_router)
+    app.include_router(personal_router)
     include_all_routes(app)
 
     # Restore SendBlue channel bindings from database on startup
