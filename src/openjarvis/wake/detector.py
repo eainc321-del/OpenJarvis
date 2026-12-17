@@ -85,6 +85,12 @@ class Verifier:
             )
         return self._model
 
+    def warm_up(self) -> None:
+        try:
+            self._load()
+        except Exception:  # noqa: BLE001 - check() reports it later
+            logger.debug("Whisper isn't available for the double-check")
+
     def check(self, audio: np.ndarray) -> tuple[Optional[bool], str]:
         """True if the name was heard, False if not, None if we can't tell."""
         try:

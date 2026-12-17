@@ -141,6 +141,8 @@ class WakeService:
             except queue.Full:
                 pass  # we're behind; drop audio rather than lag
 
+        # Load the double-check now, not on the first "Hey Alfred" (saves ~2 s).
+        threading.Thread(target=self.verifier.warm_up, daemon=True).start()
         self.refresh_settings(force=True)
         while not self.stop_event.is_set():
             try:
