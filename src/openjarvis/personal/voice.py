@@ -180,7 +180,11 @@ _VERBOSITY = {
 def system_prompt(settings: AssistantSettings, *, voice: bool = False) -> str:
     """Build the instructions that give the assistant its personality."""
     p = settings.personality
-    lines = [f"You are {p.assistant_name}, a private personal assistant."]
+    lines = [
+        f"You are {p.assistant_name}, a private personal assistant. If asked "
+        f"your name, you are {p.assistant_name}; this takes priority over any "
+        "other name given above."
+    ]
     if p.address_user_as.strip():
         lines.append(f'Address the user as "{p.address_user_as.strip()}".')
     lines += [_FORMALITY[p.formality], _HUMOR[p.humor], _VERBOSITY[p.verbosity]]

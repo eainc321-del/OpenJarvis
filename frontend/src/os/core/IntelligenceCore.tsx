@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { CoreState } from './core-state';
+import { coreAudio, type CoreState } from './core-state';
 
 /**
  * The animated intelligence core: a slowly turning sphere of light points
@@ -113,6 +113,7 @@ export function IntelligenceCore({ state, size, compact = false, className }: In
     let last = performance.now();
     let raf = 0;
     let time = 0;
+    let audioLevel = 0;
 
     const cx = size / 2;
     const cy = size / 2;
@@ -124,7 +125,13 @@ export function IntelligenceCore({ state, size, compact = false, className }: In
       rotation += params.spin * dt;
       ringPhase += params.ringSpeed * dt;
       const p = params;
-      const breath = 1 + Math.sin(time * Math.PI * 2 * p.pulseRate) * p.pulse;
+      // Real audio drives the motion when there is any (voice conversation).
+      audioLevel += ((coreAudio.active ? coreAudio.level : 0) - audioLevel) * Math.min(1, dt * 14);
+      const audio = coreAudio.active ? audioLevel : -1;
+      const breath =
+        1 +
+        Math.sin(time * Math.PI * 2 * p.pulseRate) * p.pulse +
+        (audio > 0 ? audio * 0.05 * (p.ripple + p.wave) : 0);
       const r = radius * breath;
 
       ctx.clearRect(0, 0, size, size);
@@ -143,7 +150,8 @@ export function IntelligenceCore({ state, size, compact = false, className }: In
       if (p.ripple > 0.01 && !compact) {
         for (let k = 0; k < 3; k++) {
           const t = ((time * 0.45 + k / 3) % 1);
-          ctx.strokeStyle = rgba(p.rgb, (1 - t) * 0.28 * p.ripple);
+          const loud = audio > 0 ? 1 + audio * 1.6 : 1;
+          ctx.strokeStyle = rgba(p.rgb, Math.min(0.6, (1 - t) * 0.28 * p.ripple * loud));
           ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.arc(cx, cy, r * (1.05 + t * 0.85), 0, Math.PI * 2);
@@ -223,7 +231,8 @@ export function IntelligenceCore({ state, size, compact = false, className }: In
         let scale = 1;
         if (p.wave > 0.01) {
           const lat = Math.asin(y0);
-          scale += p.wave * 0.09 * Math.sin(lat * 5 + time * 6) * (0.6 + 0.4 * Math.sin(time * 2.3));
+          const amp = audio >= 0 ? 0.15 + audio * 1.4 : 0.6 + 0.4 * Math.sin(time * 2.3);
+          scale += p.wave * 0.09 * Math.sin(lat * 5 + time * 6) * amp;
         }
         if (p.jitter > 0.01) {
           scale += p.jitter * 0.045 * Math.sin(time * 7 + seeds[i] * 40);

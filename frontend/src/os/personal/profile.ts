@@ -9,6 +9,9 @@ interface ProfileState {
   error: string | null;
   profile: Profile | null;
   assistantName: string;
+  voiceEnabled: boolean;
+  /** Personality instructions for typed chat and for spoken conversation. */
+  prompts: { chat: string; voice: string };
   boot: () => Promise<void>;
   setName: (name: string) => Promise<void>;
   settingsSaved: (settings: AssistantSettings) => void;
@@ -16,11 +19,30 @@ interface ProfileState {
   skip: () => void;
 }
 
+const fromSettings = (s: AssistantSettings) => ({
+  assistantName: s.personality.assistant_name,
+  voiceEnabled: s.voice.enabled,
+});
+
+async function loadPrompts(set: (p: Partial<ProfileState>) => void) {
+  try {
+    const [chat, voice] = await Promise.all([
+      personalApi.systemPrompt(false),
+      personalApi.systemPrompt(true),
+    ]);
+    set({ prompts: { chat: chat.prompt, voice: voice.prompt } });
+  } catch {
+    // An older server without personality support: chat works without it.
+  }
+}
+
 export const useProfile = create<ProfileState>((set) => ({
   phase: 'loading',
   error: null,
   profile: null,
   assistantName: 'Jarvis',
+  voiceEnabled: true,
+  prompts: { chat: '', voice: '' },
 
   boot: async () => {
     set({ phase: 'loading', error: null });
@@ -33,8 +55,9 @@ export const useProfile = create<ProfileState>((set) => ({
       set({ profile: status.profile, phase: 'ready' });
       personalApi
         .settings()
-        .then((r) => set({ assistantName: r.settings.personality.assistant_name }))
+        .then((r) => set(fromSettings(r.settings)))
         .catch(() => {});
+      void loadPrompts(set);
     } catch (e) {
       set({ phase: 'offline', error: e instanceof Error ? e.message : String(e) });
     }
@@ -45,7 +68,10 @@ export const useProfile = create<ProfileState>((set) => ({
     set({ profile, phase: 'ready' });
   },
 
-  settingsSaved: (settings) => set({ assistantName: settings.personality.assistant_name }),
+  settingsSaved: (settings) => {
+    set(fromSettings(settings));
+    void loadPrompts(set);
+  },
 
   skip: () => set({ phase: 'ready' }),
 }));

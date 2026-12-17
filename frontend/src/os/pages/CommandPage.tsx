@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { ArrowUp, Bot, Lock, MessageSquare, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { ArrowUp, Bot, Mic, Lock, MessageSquare, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import {
   fetchManagedAgents,
   fetchPendingApprovals,
@@ -11,7 +11,7 @@ import { useAppStore } from '../../lib/store';
 import { IntelligenceCore } from '../core/IntelligenceCore';
 import { CORE_STATES, useCoreState, useCoreStore } from '../core/core-state';
 import { setPendingDraft } from '../draft';
-import { personalApi, type AssistantSettings } from '../personal/api';
+import { personalApi, voiceLabel, type AssistantSettings } from '../personal/api';
 import { useProfile } from '../personal/profile';
 
 function greeting(date = new Date()): string {
@@ -53,6 +53,10 @@ export function CommandPage() {
   const profile = useProfile((s) => s.profile);
   const assistantName = useProfile((s) => s.assistantName);
   const [assistant, setAssistant] = useState<AssistantSettings | null>(null);
+  const [elevenKey, setElevenKey] = useState(true);
+  useEffect(() => {
+    personalApi.elevenlabsStatus().then((r) => setElevenKey(r.configured)).catch(() => {});
+  }, []);
   const coreState = useCoreState();
   const preview = useCoreStore((s) => s.preview);
   const setPreview = useCoreStore((s) => s.setPreview);
@@ -86,6 +90,11 @@ export function CommandPage() {
     navigate('/chat');
   };
 
+  const talk = () => {
+    createConversation(selectedModel);
+    navigate('/chat?talk=1');
+  };
+
   const firstName = profile?.display_name.split(/\s+/)[0];
   const hint = CORE_STATES.find((s) => s.id === coreState)?.hint ?? '';
   const running = agents?.filter((a) => a.status === 'running').length ?? 0;
@@ -103,7 +112,7 @@ export function CommandPage() {
           >
             <Stat label="Name" value={assistantName} />
             <Stat label="Tone" value={<span className="capitalize">{assistant?.personality.formality ?? '—'}</span>} />
-            <Stat label="Voice" value={assistant ? (assistant.voice.enabled ? 'On' : 'Off') : '—'} />
+            <Stat label="Voice" value={assistant ? voiceLabel(assistant, elevenKey) : '—'} />
             <Stat label="Chats" value={conversations.length} />
           </Panel>
           <Panel title="Intelligence" icon={<MessageSquare size={15} />}>
@@ -147,6 +156,19 @@ export function CommandPage() {
                 className="flex-1 bg-transparent outline-none text-[16px]"
                 style={{ color: 'var(--color-text)' }}
               />
+              {assistant?.voice.enabled !== false && (
+                <button
+                  type="button"
+                  onClick={talk}
+                  className="h-10 px-3 rounded-xl flex items-center gap-2 cursor-pointer text-[14px] transition-colors hover:bg-[rgba(128,220,232,0.08)]"
+                  style={{ color: 'var(--color-accent)', border: '1px solid var(--color-border)' }}
+                  aria-label={`Talk to ${assistantName}`}
+                  title={`Talk to ${assistantName}`}
+                >
+                  <Mic size={16} />
+                  Talk
+                </button>
+              )}
               <button
                 type="submit"
                 disabled={!prompt.trim()}

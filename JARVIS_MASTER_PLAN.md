@@ -692,6 +692,9 @@ Estimates assume one experienced full-stack developer working with AI assistance
 
 ### Phase 3: Real-time voice (3 weeks, can overlap Phase 2)
 
+> **Status (2026-12-17):** a first version is done ahead of schedule (ADR 0009). It is a hands-free talk loop in the browser using the existing batch speech endpoints. Default voice: Butler, an original older British gentleman voice on ElevenLabs, falling back to local Kokoro `bm_george`. Personality settings are applied as a system prompt. Still to do for this phase: streaming STT/TTS, talking over the assistant to interrupt, wake word, voice usage metering.
+
+
 - LiveKit (self-hosted or Cloud) and a voice worker using LiveKit Agents; OpenJarvis agent as the LLM node.
 - Streaming STT (Deepgram Nova-3; faster-whisper fallback); streaming TTS (ElevenLabs or Cartesia British voice; Kokoro `bm_george` fallback).
 - Silero VAD, turn detection, barge-in; `voice.state` and audio-level events to the core.

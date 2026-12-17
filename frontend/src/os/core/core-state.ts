@@ -19,6 +19,12 @@ interface CoreStore {
   preview: CoreState | null;
   setLive: (s: CoreState) => void;
   setPreview: (s: CoreState | null) => void;
+  /**
+   * Who owns `live`. While a voice conversation runs it reports listening /
+   * speaking itself, so the shell's chat-streaming signal must not overwrite it.
+   */
+  owner: 'shell' | 'voice';
+  setOwner: (o: 'shell' | 'voice') => void;
 }
 
 export const useCoreStore = create<CoreStore>((set) => ({
@@ -26,7 +32,15 @@ export const useCoreStore = create<CoreStore>((set) => ({
   preview: null,
   setLive: (live) => set({ live }),
   setPreview: (preview) => set({ preview }),
+  owner: 'shell',
+  setOwner: (owner) => set({ owner }),
 }));
+
+/**
+ * Live audio level, 0–1, from the microphone while listening or the voice
+ * while speaking. Kept outside React state: the core reads it every frame.
+ */
+export const coreAudio = { level: 0, active: false };
 
 export const useCoreState = (): CoreState =>
   useCoreStore((s) => s.preview ?? s.live);

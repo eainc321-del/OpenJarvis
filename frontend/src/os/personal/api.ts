@@ -62,7 +62,36 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
 export const personalApi = {
   status: () => call<{ initialized: boolean; profile: Profile | null }>('/status'),
   setName: (display_name: string) => call<Profile>('/profile', 'PUT', { display_name }),
-  settings: () => call<{ settings: AssistantSettings; applied: boolean }>('/settings'),
+  settings: () => call<{ settings: AssistantSettings; applied: string[] }>('/settings'),
   saveSettings: (settings: AssistantSettings) =>
-    call<{ settings: AssistantSettings; applied: boolean }>('/settings', 'PUT', settings),
+    call<{ settings: AssistantSettings; applied: string[] }>('/settings', 'PUT', settings),
+  systemPrompt: (voice: boolean) =>
+    call<{ prompt: string }>(`/system-prompt?voice=${voice ? 'true' : 'false'}`),
+  elevenlabsStatus: () => call<ElevenLabsStatus>('/voice/elevenlabs'),
+  /** An empty key removes the saved one. The key is never sent back. */
+  setElevenlabsKey: (api_key: string) =>
+    call<ElevenLabsStatus>('/voice/elevenlabs', 'PUT', { api_key }),
 };
+
+export interface ElevenLabsStatus {
+  configured: boolean;
+  /** Set by whoever started the server; the saved key is then ignored. */
+  from_environment: boolean;
+}
+
+/** The original ElevenLabs butler voice made for this project. */
+export const BUTLER_VOICE_ID = 'PX2XsmX6lYdad797Q88G';
+
+/**
+ * A short name for the voice in use, e.g. "Butler". Pass whether an
+ * ElevenLabs key is set: without one the local voice stands in.
+ */
+export function voiceLabel(s: AssistantSettings, elevenlabsKey = true): string {
+  const v = s.voice;
+  if (!v.enabled) return 'Off';
+  const local = v.tts_backend === 'kokoro' || v.tts_backend === 'auto' || s.privacy.data_retention === 'local_only';
+  if (v.tts_backend === 'elevenlabs' && !local && !elevenlabsKey) return 'Local (no ElevenLabs key)';
+  if (local) return 'Local British';
+  if (v.tts_backend === 'elevenlabs') return v.voice_id === BUTLER_VOICE_ID ? 'Butler' : 'ElevenLabs';
+  return v.tts_backend === 'openai_tts' ? 'OpenAI' : 'Cartesia';
+}

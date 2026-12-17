@@ -22,6 +22,7 @@ OpenJarvis into a multi-user, multi-workspace AI operating system.
 | [0006](adr/0006-background-job-queue.md) | Background job queue | Proposed |
 | [0007](adr/0007-phase-1-shell-accounts-and-workspaces.md) | Phase 1 shell, accounts and workspaces | Superseded in part by 0008 |
 | [0008](adr/0008-one-private-install-per-person.md) | One private install per person | Accepted |
+| [0009](adr/0009-voice-conversation-v1.md) | Voice conversation, first version | Accepted |
 
 **Status meanings:**
 - *Proposed:* the recommended direction, not yet approved.

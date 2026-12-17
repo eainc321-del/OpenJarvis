@@ -16,6 +16,7 @@ export function OsLayout() {
   const [apiReachable, setApiReachable] = useState<boolean | null>(null);
   const isStreaming = useAppStore((s) => s.streamState.isStreaming);
   const setLive = useCoreStore((s) => s.setLive);
+  const owner = useCoreStore((s) => s.owner);
 
   useEffect(() => {
     void boot();
@@ -33,9 +34,11 @@ export function OsLayout() {
   }, []);
 
   // The core mirrors what the system is doing.
+  // A voice conversation reports its own state (listening, speaking, …).
   useEffect(() => {
+    if (owner === 'voice') return;
     setLive(isStreaming ? 'thinking' : apiReachable === false ? 'error' : 'idle');
-  }, [isStreaming, apiReachable, setLive]);
+  }, [isStreaming, apiReachable, setLive, owner]);
 
   if (phase === 'loading') return <LoadingScreen />;
   if (phase === 'offline') return <OfflineScreen />;

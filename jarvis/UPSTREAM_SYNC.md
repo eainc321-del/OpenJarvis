@@ -67,5 +67,9 @@ Keep this list current. It is the checklist for every upstream merge.
 | `frontend/src/main.tsx`, `index.html`, `vite.config.ts` | Geist font and OS theme; dark default; PWA colours; fonts never inlined | 1 |
 | `frontend/src/lib/store.ts` | Theme default `dark` | 1 |
 | `frontend/src/components/Chat/InputArea.tsx` | Starts from a prompt typed on the Command screen | 1 |
+| `frontend/src/components/Chat/InputArea.tsx` | `sendMessage(spoken?)` for voice turns, registered with `os/voice/bridge`; personality system message via `withPersonality` | voice |
+| `src/openjarvis/server/api_routes.py` | Speech routes use the owner's voice settings (`personal.voice`); local voice fallback when a cloud voice fails | voice |
+| `src/openjarvis/server/app.py` | Loads a saved ElevenLabs key at startup | voice |
+| `tests/server/test_speech_routes.py` | Autouse fixture sets the owner's voice to "auto" so the config tests still apply | voice |
 | `frontend/src/components/Sidebar/*`, `pages/GetStartedPage.tsx` | Chat route `/` → `/chat` | 1 |
 | `frontend/src/lib/analytics-invitation.ts` | Server analytics lock also suppresses the first-run sharing dialog | 1 |

@@ -14,6 +14,7 @@ import {
 import { MicButton } from './MicButton';
 import { useSpeech } from '../../hooks/useSpeech';
 import { takePendingDraft } from '../../os/draft';
+import { registerChatSender, withPersonality } from '../../os/voice/bridge';
 import type {
   ChatMessage,
   MessageTelemetry,
@@ -174,15 +175,17 @@ export function InputArea() {
     resetStream();
   }, [resetStream]);
 
-  const sendMessage = useCallback(async () => {
-    const content = input.trim();
+  // jarvis-os: `spoken` is text from a voice turn rather than the input box.
+  const sendMessage = useCallback(async (spoken?: string) => {
+    const fromVoice = typeof spoken === 'string';
+    const content = (fromVoice ? spoken : input).trim();
     if (!content || streamState.isStreaming) return;
     if (!selectedModel) {
       toast.error('Pick a model first (⌘K)');
       return;
     }
 
-    setInput('');
+    if (!fromVoice) setInput('');
 
     let convId = activeId;
     if (!convId) {
@@ -199,10 +202,12 @@ export function InputArea() {
 
     // Build API messages before adding assistant placeholder
     const currentMessages = useAppStore.getState().messages;
-    const apiMessages = currentMessages.map((m) => ({
-      role: m.role,
-      content: m.content,
-    }));
+    const apiMessages = withPersonality(
+      currentMessages.map((m) => ({
+        role: m.role,
+        content: m.content,
+      })),
+    );
 
     const assistantMsg: ChatMessage = {
       id: generateId(),
@@ -548,6 +553,11 @@ export function InputArea() {
     maxTokens,
   ]);
 
+  // jarvis-os: let a voice conversation send through this input.
+  const sendRef = useRef(sendMessage);
+  sendRef.current = sendMessage;
+  useEffect(() => registerChatSender((text) => void sendRef.current(text)), []);
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -626,7 +636,7 @@ export function InputArea() {
               reason={micReason}
             />
             <button
-              onClick={sendMessage}
+              onClick={() => sendMessage()}
               disabled={streamState.isStreaming || !input.trim() || modelLoading || !selectedModel}
               title={selectedModel ? 'Send message' : 'Pick a model first (⌘K)'}
               className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"

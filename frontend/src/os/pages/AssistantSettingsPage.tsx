@@ -1,7 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { Info } from 'lucide-react';
 import { toast } from 'sonner';
 import { personalApi, type AssistantSettings } from '../personal/api';
+import { VoiceTab } from '../voice/VoiceSettings';
+import { Row, Segmented, Toggle } from '../ui/form';
 import { useProfile } from '../personal/profile';
 
 type Tab = 'you' | 'personality' | 'voice' | 'ai' | 'privacy';
@@ -12,66 +14,6 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'ai', label: 'AI provider' },
   { id: 'privacy', label: 'Privacy' },
 ];
-
-function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <div className="grid gap-2 sm:grid-cols-[260px_1fr] sm:gap-8 py-4" style={{ borderTop: '1px solid var(--color-border-subtle)' }}>
-      <div>
-        <div className="text-[15px]" style={{ color: 'var(--color-text)' }}>{label}</div>
-        {hint && <div className="text-[13px] mt-1" style={{ color: 'var(--color-text-tertiary)' }}>{hint}</div>}
-      </div>
-      <div className="max-w-[440px]">{children}</div>
-    </div>
-  );
-}
-
-function Segmented<T extends string>({ value, options, onChange, disabled }: {
-  value: T;
-  options: { id: T; label: string }[];
-  onChange: (v: T) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div className="inline-flex p-1 rounded-xl gap-1" style={{ border: '1px solid var(--color-border)', background: 'var(--color-input-bg)' }}>
-      {options.map((o) => (
-        <button
-          key={o.id}
-          type="button"
-          disabled={disabled}
-          aria-pressed={value === o.id}
-          onClick={() => onChange(o.id)}
-          className="h-8 px-3.5 rounded-lg text-[14px] cursor-pointer disabled:cursor-default"
-          style={{
-            background: value === o.id ? 'rgba(128,220,232,0.12)' : 'transparent',
-            color: value === o.id ? 'var(--color-text)' : 'var(--color-text-secondary)',
-          }}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Toggle({ checked, onChange, disabled, label }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className="relative w-11 h-6 rounded-full cursor-pointer transition-colors disabled:cursor-default"
-      style={{ background: checked ? 'var(--color-accent)' : 'rgba(128,220,232,0.12)' }}
-    >
-      <span
-        className="absolute top-0.5 w-5 h-5 rounded-full transition-all"
-        style={{ left: checked ? 22 : 2, background: checked ? 'var(--color-on-accent)' : 'var(--color-text-secondary)' }}
-      />
-    </button>
-  );
-}
 
 export function AssistantSettingsPage() {
   const profile = useProfile((s) => s.profile);
@@ -101,8 +43,8 @@ export function AssistantSettingsPage() {
   const update = <K extends keyof AssistantSettings>(group: K, patch: Partial<AssistantSettings[K]>) =>
     setSettings((s) => (s ? { ...s, [group]: { ...s[group], ...patch } } : s));
 
-  const save = async () => {
-    if (!settings) return;
+  const save = async (): Promise<boolean> => {
+    if (!settings) return false;
     setBusy(true);
     try {
       if (nameDirty) await setProfileName(name.trim());
@@ -111,8 +53,10 @@ export function AssistantSettingsPage() {
       setSaved(JSON.stringify(r.settings));
       settingsSaved(r.settings);
       toast.success('Settings saved');
+      return true;
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -138,8 +82,7 @@ export function AssistantSettingsPage() {
         >
           <Info size={17} className="shrink-0 mt-0.5" style={{ color: 'var(--color-warning)' }} />
           <span>
-            Voice, personality and AI provider choices are saved now and take effect in a later phase, when voice and providers are connected.
-            The assistant's name shows in the app right away.
+            Name, personality and voice take effect as soon as you save. AI provider choices are saved now and connected in a later phase.
           </span>
         </div>
 
@@ -192,40 +135,7 @@ export function AssistantSettingsPage() {
               </>
             )}
             {tab === 'voice' && (
-              <>
-                <Row label="Voice conversation" hint="Speak to the assistant and hear it reply.">
-                  <Toggle label="Voice conversation" disabled={ro} checked={settings.voice.enabled} onChange={(v) => update('voice', { enabled: v })} />
-                </Row>
-                <Row label="Speech recognition" hint="Local keeps audio on this computer.">
-                  <select className="jos-input" disabled={ro} value={settings.voice.stt_backend} onChange={(e) => update('voice', { stt_backend: e.target.value as AssistantSettings['voice']['stt_backend'] })}>
-                    <option value="auto">Automatic</option>
-                    <option value="faster-whisper">Local (Whisper)</option>
-                    <option value="openai">OpenAI</option>
-                    <option value="deepgram">Deepgram</option>
-                  </select>
-                </Row>
-                <Row label="Speech voice engine">
-                  <select className="jos-input" disabled={ro} value={settings.voice.tts_backend} onChange={(e) => update('voice', { tts_backend: e.target.value as AssistantSettings['voice']['tts_backend'] })}>
-                    <option value="auto">Automatic</option>
-                    <option value="kokoro">Local (Kokoro)</option>
-                    <option value="openai_tts">OpenAI</option>
-                    <option value="cartesia">Cartesia</option>
-                    <option value="elevenlabs">ElevenLabs</option>
-                  </select>
-                </Row>
-                <Row label="Voice" hint="A voice name or ID from the chosen engine. Previews arrive with voice support.">
-                  <input className="jos-input" disabled={ro} maxLength={120} placeholder="e.g. a British English voice" value={settings.voice.voice_id} onChange={(e) => update('voice', { voice_id: e.target.value })} />
-                </Row>
-                <Row label="Speaking speed">
-                  <div className="flex items-center gap-4">
-                    <input type="range" min={0.5} max={2} step={0.05} disabled={ro} value={settings.voice.speed} onChange={(e) => update('voice', { speed: Number(e.target.value) })} className="flex-1 accent-[#80DCE8]" aria-label="Speaking speed" />
-                    <span className="jos-mono text-[14px] w-12 text-right" style={{ color: 'var(--color-text-secondary)' }}>{settings.voice.speed.toFixed(2)}×</span>
-                  </div>
-                </Row>
-                <Row label="Wake word" hint="Listen for the assistant's name without pressing a button.">
-                  <Toggle label="Wake word" disabled={ro} checked={settings.voice.wake_word} onChange={(v) => update('voice', { wake_word: v })} />
-                </Row>
-              </>
+              <VoiceTab settings={settings} update={(patch) => update('voice', patch)} dirty={dirty} save={save} />
             )}
             {tab === 'ai' && (
               <>
@@ -276,7 +186,7 @@ export function AssistantSettingsPage() {
           <div className="mt-5 flex items-center justify-end gap-3">
             {dirty && <span className="text-[14px]" style={{ color: 'var(--color-text-tertiary)' }}>Unsaved changes</span>}
             <button type="button" className="jos-btn" disabled={!dirty || busy} onClick={discard}>Discard</button>
-            <button type="button" className="jos-btn jos-btn-primary" disabled={!dirty || busy} onClick={save}>{busy ? 'Saving…' : 'Save settings'}</button>
+            <button type="button" className="jos-btn jos-btn-primary" disabled={!dirty || busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save settings'}</button>
           </div>
         )}
       </div>

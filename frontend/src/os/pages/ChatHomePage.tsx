@@ -1,12 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Plus, Search } from 'lucide-react';
 import { ConversationList } from '../../components/Sidebar/ConversationList';
 import { useAppStore } from '../../lib/store';
 import { ChatPage } from '../../pages/ChatPage';
+import { VoiceDock } from '../voice/VoiceDock';
 
 /** Chat with the conversation history beside it. */
 export function ChatHomePage() {
   const [query, setQuery] = useState('');
+  const [params, setParams] = useSearchParams();
+  const [talk] = useState(() => params.get('talk') === '1');
+  // Drop ?talk=1 so a reload doesn't start talking again.
+  useEffect(() => {
+    if (params.has('talk')) setParams({}, { replace: true });
+  }, [params, setParams]);
   const messages = useAppStore((s) => s.messages);
   const selectedModel = useAppStore((s) => s.selectedModel);
   const createConversation = useAppStore((s) => s.createConversation);
@@ -45,8 +53,11 @@ export function ChatHomePage() {
           <ConversationList searchQuery={query} />
         </div>
       </aside>
-      <div className="flex-1 min-w-0">
-        <ChatPage />
+      <div className="flex-1 min-w-0 flex flex-col">
+        <VoiceDock autoStart={talk} />
+        <div className="flex-1 min-h-0">
+          <ChatPage />
+        </div>
       </div>
     </div>
   );
