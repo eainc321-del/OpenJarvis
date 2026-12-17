@@ -11,6 +11,7 @@ Decisions so far (owner, 2026-12-17):
 ## Progress
 
 - **M0 + M1 built (2026-12-17), see ADR 0011.** Modules page, Store page with a guided Shopify setup, Alfred's store tools by voice and chat, Approvals inbox (price changes, discount codes, marking orders shipped), first-wake store briefing, and pop-up alerts. Also built: stock changes, approving by voice, a daily briefing pop-up, and Claude as the default brain when a key is set. Still to come in M1, needing the owner's own accounts on their PC: customer email replies (Gmail), WhatsApp alerts and supplier messages, ad spend. Setup steps: [HOME_SETUP.md](HOME_SETUP.md).
+- **M4 built (2026-12-17), see ADR 0012.** Markets page with a stock and crypto watchlist (crypto needs no key; stocks need a free Finnhub key), research on any symbol, price and big-move alerts, movers in the briefing, and Alfred's market tools by voice. Research only. Still to come: holdings, unusual-volume alerts, WhatsApp alerts.
 
 ## M0. Foundations (needed by every module)
 

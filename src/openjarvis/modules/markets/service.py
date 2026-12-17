@@ -18,6 +18,7 @@ from openjarvis.modules.markets.sources import CoinGecko, Finnhub, MarketDataErr
 
 SECRET_FINNHUB = "finnhub_api_key"
 CACHE_SECONDS = 60
+SEARCH_SECONDS = 24 * 3600
 MAX_WATCHLIST = 40
 DEFAULT_MOVE_ALERT = 5.0  # % in a day worth a pop-up
 
@@ -32,6 +33,12 @@ def usd(v: Optional[float]) -> str:
     if abs(v) >= 1:
         return f"${v:,.2f}"
     return f"${v:.8f}".rstrip("0").rstrip(".") if v else "$0"
+
+
+def _clip(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
 
 
 def _pct(v) -> Optional[float]:
@@ -56,6 +63,8 @@ class MarketsService:
         self._stocks: Optional[Finnhub] = None
         self._stocks_key = ""
         self._cache: dict[str, tuple[float, object]] = {}
+        # Last good CoinGecko row per coin, shown while it rate-limits us.
+        self._last_coins: dict[str, dict] = {}
         self._lock = threading.RLock()
 
     # -- settings --------------------------------------------------------------
@@ -88,8 +97,10 @@ class MarketsService:
         self.forget()
 
     def forget(self) -> None:
+        """Drop cached prices and research (coin lookups keep: they rarely change)."""
         with self._lock:
-            self._cache.clear()
+            for key in [k for k in self._cache if not k.startswith("search:")]:
+                del self._cache[key]
             self._stocks = None
 
     # -- clients ---------------------------------------------------------------
@@ -142,7 +153,16 @@ class MarketsService:
         if kind not in ("", "stock", "crypto"):
             raise ValueError("Kind is stock or crypto.")
         if kind in ("", "crypto"):
-            coins = self.crypto().search(text)
+            try:
+                coins = self._cached(
+                    f"search:{text.lower()}",
+                    lambda: self.crypto().search(text),
+                    SEARCH_SECONDS,
+                )
+            except MarketDataError:
+                if kind == "crypto":
+                    raise
+                coins = []  # CoinGecko is busy: try it as a stock
             exact = [
                 c
                 for c in coins
@@ -238,8 +258,10 @@ class MarketsService:
             try:
                 for c in self.crypto().markets([w["id"] for w in coins]):
                     by_id[c["id"]] = c
+                self._last_coins.update(by_id)
             except MarketDataError as exc:
                 crypto_error = str(exc)
+                by_id = dict(self._last_coins)  # a minute old beats nothing
         for w in items:
             row = {
                 "symbol": w["symbol"],
@@ -302,7 +324,7 @@ class MarketsService:
             "symbol": w["symbol"],
             "kind": "crypto",
             "name": c.get("name") or w.get("name"),
-            "about": " ".join(sentences[:3])[:700],
+            "about": _clip(" ".join(sentences[:3]), 600),
             "categories": (c.get("categories") or [])[:5],
             "homepage": next(iter((c.get("links") or {}).get("homepage") or []), ""),
             "started": c.get("genesis_date"),

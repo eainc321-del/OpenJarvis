@@ -37,6 +37,7 @@ export function ModulesPage() {
       void reloadPrompts();
       const m = r.modules.find((x) => x.id === id);
       if (enabled && id === 'store' && !m?.connected) navigate('/store');
+      if (enabled && id === 'markets') navigate('/markets');
     } catch (e) {
       toast.error(errorText(e));
     } finally {
@@ -88,6 +89,11 @@ export function ModulesPage() {
                 {m.id === 'store' && m.enabled && (
                   <button type="button" className="mt-2 text-[14px] cursor-pointer" style={{ color: 'var(--color-accent)' }} onClick={() => navigate('/store')}>
                     {m.connected ? 'Open the Store →' : 'Connect your shop →'}
+                  </button>
+                )}
+                {m.id === 'markets' && m.enabled && (
+                  <button type="button" className="mt-2 text-[14px] cursor-pointer" style={{ color: 'var(--color-accent)' }} onClick={() => navigate('/markets')}>
+                    Open Markets →
                   </button>
                 )}
               </div>

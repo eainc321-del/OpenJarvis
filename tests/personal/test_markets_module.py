@@ -161,13 +161,33 @@ def test_stocks_without_a_key_say_so(api):
     assert "Finnhub key" in row["error"]
 
 
-def test_crypto_outage_is_shown_not_raised(api, fake):
+def test_stocks_still_add_while_coingecko_is_busy(api, fake):
     turn_on(api)
-    api.post(f"{P}/markets/watchlist", json={"symbol": "SOL"})
+    api.put(f"{P}/markets/key", json={"key": GOOD_KEY})
     fake.crypto_down = True
-    api.app.state.modules_runtime.markets.forget()
+    r = api.post(f"{P}/markets/watchlist", json={"symbol": "AAPL"})
+    assert r.status_code == 200 and r.json()["added"]["kind"] == "stock"
+    r = api.post(f"{P}/markets/watchlist", json={"symbol": "sol", "kind": "crypto"})
+    assert r.status_code == 502 and "too many requests" in r.json()["detail"]
+
+
+def test_last_good_crypto_price_survives_a_rate_limit(api, fake, markets):
+    turn_on(api)
+    markets.add("SOL")
+    first = api.get(f"{P}/markets/watchlist").json()["items"][0]
+    assert first["price"] == 57.09
+    fake.crypto_down = True
+    markets.forget()
     (row,) = api.get(f"{P}/markets/watchlist").json()["items"]
-    assert "too many requests" in row["error"]
+    assert row["price"] == 57.09 and row["error"] == ""
+
+
+def test_no_crypto_price_yet_says_why(api, fake, markets):
+    turn_on(api)
+    markets.add("SOL")
+    fake.crypto_down = True
+    (row,) = api.get(f"{P}/markets/watchlist").json()["items"]
+    assert row["price"] is None and "too many requests" in row["error"]
 
 
 def test_unknown_coin(api):
@@ -317,3 +337,28 @@ def test_status(api):
         "has_stock_key": False,
         "move_alert": 5.0,
     }
+
+
+def test_coin_lookups_are_remembered(markets, fake):
+    markets.add("SOL")
+    markets.remove("SOL")
+    markets.add("SOL")
+    assert fake.calls.count("/api/v3/search") == 1
+
+
+def test_long_coin_descriptions_end_on_a_word():
+    from openjarvis.modules.markets.service import _clip
+
+    assert _clip("short", 10) == "short"
+    assert _clip("one two three four", 12) == "one two…"
+
+
+def test_coingecko_tries_once_more_when_busy():
+    import httpx
+
+    from openjarvis.modules.markets.sources import CoinGecko
+
+    answers = [httpx.Response(429), httpx.Response(200, json={"coins": []})]
+    gecko = CoinGecko(transport=httpx.MockTransport(lambda r: answers.pop(0)))
+    gecko.RETRY_AFTER = 0.01
+    assert gecko.search("x") == []

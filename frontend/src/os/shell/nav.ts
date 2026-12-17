@@ -2,6 +2,7 @@ import {
   Activity,
   Blocks,
   Bot,
+  CandlestickChart,
   CheckCheck,
   Database,
   LayoutGrid,
@@ -45,6 +46,10 @@ export const NAV: NavSection[] = [
       { path: '/store', label: 'Store', icon: ShoppingBag, module: 'store' },
       { path: '/approvals', label: 'Approvals', icon: CheckCheck, badge: 'approvals' },
     ],
+  },
+  {
+    title: 'Personal',
+    items: [{ path: '/markets', label: 'Markets', icon: CandlestickChart, module: 'markets' }],
   },
   {
     title: 'Insight',

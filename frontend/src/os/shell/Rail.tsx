@@ -41,6 +41,7 @@ export function Rail() {
       <nav className="flex-1 overflow-y-auto px-3 pb-3" aria-label="Main">
         {NAV.map((section) => {
           const items = section.items.filter((i) => !i.module || isOn(modules, i.module));
+          if (items.length === 0) return null;
           return (
           <div key={section.title} className="mt-4 first:mt-2">
             <div className="jos-label px-3 pb-1.5">{section.title}</div>

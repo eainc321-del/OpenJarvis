@@ -8,7 +8,7 @@ The owner's personal edition (PERSONAL_PLAN.md) adds business and personal skill
 
 ## Decision
 
-**Modules** (`src/openjarvis/modules/`). A catalog of modules (`registry.py`), each off by default, with its settings in `modules.json` in the config folder. Store is available now; product research, social media, stocks and crypto, and blood sugar are listed as "coming soon" and cannot be switched on. One `ModuleRuntime` per server (`runtime.py`) owns the module settings, the approvals inbox and the store service.
+**Modules** (`src/openjarvis/modules/`). A catalog of modules (`registry.py`), each off by default, with its settings in `modules.json` in the config folder. Store is available now; product research, social media, stocks and crypto, and blood sugar are listed as "coming soon" and cannot be switched on. (Stocks and crypto followed in ADR 0012.) One `ModuleRuntime` per server (`runtime.py`) owns the module settings, the approvals inbox and the store service.
 
 **Alfred's tools follow the switches.** When Store is on and connected, the runtime adds the store tools to the server's agent (both `agent._tools` and the agent executor's table) at startup and whenever the module is switched or connected; switching off removes them. Other tools are left alone. The personality prompt gains a short note about the store only while it is on, so the model uses the tools instead of guessing and says when something waits for approval. Tool use is designed for Claude; the local model still works for plain chat.
 

@@ -223,7 +223,12 @@ class FakeMarkets:
         return httpx.Response(404)
 
     def crypto_factory(self):
-        return lambda: CoinGecko(transport=httpx.MockTransport(self.handler))
+        def make():
+            gecko = CoinGecko(transport=httpx.MockTransport(self.handler))
+            gecko.RETRY_AFTER = 0  # no waiting in tests
+            return gecko
+
+        return make
 
     def stocks_factory(self):
         return lambda key: Finnhub(key, transport=httpx.MockTransport(self.handler))

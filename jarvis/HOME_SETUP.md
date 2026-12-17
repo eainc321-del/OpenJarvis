@@ -42,7 +42,18 @@ If it says "the app and the store must be in the same Shopify organization", cre
 - [ ] **Settings → Modules → Allow pop-ups**, so alerts appear on your screen even when Alfred is in the background.
 - [ ] **Store → Store settings:** choose when you get your **daily briefing pop-up** (8:00 am to start with), and at what stock level to warn you.
 
-## 4. Try it
+## 4. Stocks and crypto (5 minutes)
+
+1. **Settings → Modules → Stocks and crypto:** switch it on. Alfred opens the Markets page.
+2. Crypto works straight away. For stocks, sign up free at **finnhub.io/register**, copy the API key from your dashboard, paste it on the Markets page and click **Save**.
+3. Add what you follow: type "AAPL", "Bitcoin" or "SOL" and click **Add**, or tell Alfred "add Nvidia to my watchlist".
+4. Optional: add price alerts ("let me know if Bitcoin goes below 40,000"), and set how big a daily move should pop up (5% to start).
+
+Try: "How's my watchlist doing?", "Tell me about Nvidia: what are analysts saying?", "Why is Solana down today?"
+
+It's research only: Alfred won't trade, and he won't tell you what to buy or sell.
+
+## 5. Try it
 
 Say "Hey Alfred", then:
 
@@ -69,4 +80,4 @@ The first "Hey Alfred" each day starts with your store briefing.
 - **Customer email replies:** need you to sign in to Gmail from Alfred.
 - **Ad spend (Meta, TikTok):** needs your ad-account access.
 
-Then the next modules: product research, social media, stocks and crypto, and blood sugar.
+Then the next modules: product research, social media and blood sugar.

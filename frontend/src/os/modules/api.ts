@@ -1,4 +1,4 @@
-// jarvis-os: modules, the Store and the approvals inbox (/v1/personal/...).
+// jarvis-os: modules, the Store, Markets and the approvals inbox (/v1/personal/...).
 import { personalCall as call } from '../personal/api';
 
 export interface ModuleEntry {
@@ -93,6 +93,57 @@ export interface Alert {
   kind?: string;
 }
 
+export interface MarketsStatus {
+  enabled: boolean;
+  has_stock_key: boolean;
+  move_alert: number;
+}
+
+export type AssetKind = 'stock' | 'crypto';
+
+export interface Quote {
+  symbol: string;
+  kind: AssetKind;
+  name: string;
+  price: number | null;
+  change_day: number | null;
+  change_7d: number | null;
+  change_30d: number | null;
+  /** About a week of prices, oldest first (crypto only). */
+  spark: number[];
+  error: string;
+  rank?: number | null;
+}
+
+export interface PriceRule {
+  id: string;
+  symbol: string;
+  kind: AssetKind;
+  name: string;
+  direction: 'above' | 'below';
+  price: number;
+}
+
+export interface Research {
+  symbol: string;
+  kind: AssetKind;
+  name: string;
+  about: string;
+  categories: string[];
+  homepage: string;
+  started: string | null;
+  facts: Record<string, number | null>;
+  news: { headline: string; source: string; url: string; date: string }[];
+  analysts: { period: string; strong_buy: number; buy: number; hold: number; sell: number; strong_sell: number } | null;
+  next_earnings: string | null;
+  note: string;
+}
+
+export interface Watchlist {
+  items: Quote[];
+  rules: PriceRule[];
+}
+
 export interface ConnectDetails {
   shop: string;
   client_id?: string;
@@ -116,5 +167,14 @@ export const modulesApi = {
   briefing: () => call<{ text: string }>('/briefing'),
   briefingTime: () => call<{ time: string }>('/briefing/schedule'),
   setBriefingTime: (time: string) => call<{ time: string }>('/briefing/schedule', 'PUT', { time }),
+  marketsStatus: () => call<MarketsStatus>('/markets/status'),
+  setStockKey: (key: string) => call<MarketsStatus>('/markets/key', 'PUT', { key }),
+  watchlist: () => call<Watchlist>('/markets/watchlist'),
+  watch: (symbol: string, kind: AssetKind | '' = '') => call<Watchlist & { added: Quote }>('/markets/watchlist', 'POST', { symbol, kind }),
+  unwatch: (symbol: string) => call<Watchlist>(`/markets/watchlist/${encodeURIComponent(symbol)}`, 'DELETE'),
+  research: (symbol: string) => call<Research>(`/markets/research/${encodeURIComponent(symbol)}`),
+  addRule: (symbol: string, direction: 'above' | 'below', price: number) => call<{ rules: PriceRule[] }>('/markets/rules', 'POST', { symbol, direction, price }),
+  removeRule: (id: string) => call<{ rules: PriceRule[] }>(`/markets/rules/${id}`, 'DELETE'),
+  marketsSettings: (move_alert: number) => call<MarketsStatus>('/markets/settings', 'PUT', { move_alert }),
   alerts: (onlyNew: boolean) => call<{ alerts: Alert[] }>(`/alerts?only_new=${onlyNew}`),
 };

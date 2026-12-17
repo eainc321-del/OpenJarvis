@@ -42,12 +42,24 @@ def _get(http: httpx.Client, url: str, params: dict, headers: dict, who: str) ->
 
 
 class CoinGecko:
-    """Crypto prices, history and coin facts."""
+    """Crypto prices, history and coin facts.
+
+    The free API allows only a few calls a minute, so a refusal for too many
+    requests is tried once more after a short pause.
+    """
+
+    RETRY_AFTER = 3.0
 
     def __init__(self, transport: Optional[httpx.BaseTransport] = None) -> None:
         self._http = httpx.Client(timeout=TIMEOUT, transport=transport)
 
     def _get(self, path: str, **params: Any) -> Any:
+        try:
+            return _get(self._http, COINGECKO + path, params, {}, "CoinGecko")
+        except MarketDataError as exc:
+            if "too many requests" not in str(exc) or not self.RETRY_AFTER:
+                raise
+        time.sleep(self.RETRY_AFTER)
         return _get(self._http, COINGECKO + path, params, {}, "CoinGecko")
 
     def search(self, text: str) -> list[dict]:
