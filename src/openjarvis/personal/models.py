@@ -23,7 +23,7 @@ class Profile(_Strict):
 
 
 class PersonalitySettings(_Strict):
-    assistant_name: str = Field(default="Jarvis", min_length=1, max_length=40)
+    assistant_name: str = Field(default="Alfred", min_length=1, max_length=40)
     address_user_as: str = Field(default="", max_length=60)
     formality: Literal["formal", "balanced", "casual"] = "balanced"
     humor: Literal["none", "dry", "playful"] = "none"
@@ -45,7 +45,11 @@ class VoiceSettings(_Strict):
     )
     voice_id: str = Field(default=BUTLER_VOICE_ID, max_length=120)
     speed: float = Field(default=1.0, ge=0.5, le=2.0)
-    wake_word: bool = False
+    # Say "Hey Alfred" to open the assistant (needs the wake listener).
+    wake_word: bool = True
+    wake_sensitivity: float = Field(default=0.5, ge=0.0, le=1.0)
+    # Said when the assistant wakes up; blank picks one for the time of day.
+    greeting: str = Field(default="", max_length=200)
 
 
 class AISettings(_Strict):

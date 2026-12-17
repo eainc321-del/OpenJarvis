@@ -4,7 +4,8 @@
 // the person ends it or stays quiet. The intelligence core follows along.
 
 import { create } from 'zustand';
-import { transcribeAudio } from '../../lib/api';
+import { apiFetch, transcribeAudio } from '../../lib/api';
+import { useProfile } from '../personal/profile';
 import { useAppStore } from '../../lib/store';
 import { coreAudio, useCoreStore, type CoreState } from '../core/core-state';
 import { hasChatSender, sendChat, setSpokenReplies } from './bridge';
@@ -47,8 +48,11 @@ const NOISE = /^[\s.,!?-]*$|^\[?(blank_audio|silence|music|noise|inaudible)\]?$|
 interface VoiceState {
   phase: VoicePhase;
   heard: string;
+  /** The greeting, while it is the last thing said. */
+  said: string;
   error: string | null;
-  start: () => Promise<void>;
+  /** `greet` says hello first (used when woken by "Hey Alfred"). */
+  start: (opts?: { greet?: boolean }) => Promise<void>;
   stop: (reason?: string) => void;
   /** Stop talking (or listening) and listen to the person again. */
   interrupt: () => void;
@@ -57,6 +61,29 @@ interface VoiceState {
 let session: AbortController | null = null;
 let turn: AbortController | null = null;
 let speaker: Speaker | null = null;
+let busyTimer = 0;
+
+/** Tell the "Hey Alfred" listener to stand aside while we talk. */
+function reportBusy(busy: boolean): void {
+  const send = () => void apiFetch('/v1/personal/wake/busy', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ busy }),
+  }).catch(() => {});
+  window.clearInterval(busyTimer);
+  send();
+  if (busy) busyTimer = window.setInterval(send, 60000);
+}
+
+/** "Good evening, sir. What can I do for you?" — or the owner's own greeting. */
+export function greetingText(now = new Date()): string {
+  const { greeting, addressAs, profile } = useProfile.getState();
+  if (greeting.trim()) return greeting.trim();
+  const h = now.getHours();
+  const part = h < 5 ? 'evening' : h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening';
+  const who = addressAs.trim() || profile?.display_name.split(/\s+/)[0] || '';
+  return `Good ${part}${who ? `, ${who}` : ''}. What can I do for you?`;
+}
 
 export const useVoice = create<VoiceState>((set, get) => {
   const phase = (p: VoicePhase) => {
@@ -137,6 +164,18 @@ export const useVoice = create<VoiceState>((set, get) => {
     if (speaker === voice) speaker = null;
   }
 
+  /** Say hello before listening. */
+  async function greet(signal: AbortSignal): Promise<void> {
+    const text = greetingText();
+    set({ heard: '', said: text });
+    const voice = new Speaker({ onLevel: level, onStart: () => !signal.aborted && phase('speaking') });
+    speaker = voice;
+    voice.say(text);
+    voice.end();
+    await voice.finished();
+    if (speaker === voice) speaker = null;
+  }
+
   async function loop(signal: AbortSignal): Promise<void> {
     let quietTurns = 0;
     while (!signal.aborted) {
@@ -167,7 +206,7 @@ export const useVoice = create<VoiceState>((set, get) => {
           continue;
         }
         quietTurns = 0;
-        set({ heard: text, error: null });
+        set({ heard: text, said: '', error: null });
 
         if (useAppStore.getState().streamState.isStreaming) {
           set({ error: 'Still answering the last message.' });
@@ -190,9 +229,15 @@ export const useVoice = create<VoiceState>((set, get) => {
   return {
     phase: 'off',
     heard: '',
+    said: '',
     error: null,
 
-    start: async () => {
+    start: async (opts = {}) => {
+      if (session) return;
+      // Straight after opening, the model list may still be loading.
+      for (let i = 0; i < 50 && !useAppStore.getState().selectedModel; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
       if (session) return;
       if (!useAppStore.getState().selectedModel) {
         set({ error: 'Pick a model first (⌘K), then try again.' });
@@ -221,10 +266,13 @@ export const useVoice = create<VoiceState>((set, get) => {
         get().stop('Open a chat to talk.');
         return;
       }
-      void loop(signal);
+      reportBusy(true);
+      if (opts.greet) await greet(signal);
+      if (!signal.aborted) void loop(signal);
     },
 
     stop: (reason) => {
+      if (session) reportBusy(false);
       session?.abort();
       session = null;
       turn?.abort();

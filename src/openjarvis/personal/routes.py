@@ -15,8 +15,10 @@ from openjarvis.personal.voice import (
     set_elevenlabs_key,
     system_prompt,
 )
+from openjarvis.personal.wake_routes import router as wake_router
 
 router = APIRouter(prefix="/v1/personal", tags=["personal"])
+router.include_router(wake_router)
 
 
 class ProfileBody(BaseModel):

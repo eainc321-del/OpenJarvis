@@ -57,7 +57,7 @@ def test_settings_defaults_round_trip_and_validation(client):
     current = client.get("/v1/personal/settings").json()
     assert "voice" in current["applied"]
     settings = current["settings"]
-    assert settings["personality"]["assistant_name"] == "Jarvis"
+    assert settings["personality"]["assistant_name"] == "Alfred"
     assert settings["voice"]["enabled"] is True
     assert settings["voice"]["tts_backend"] == "elevenlabs"
 
@@ -85,6 +85,6 @@ def test_file_is_private_to_the_owner(store):
 def test_damaged_file_falls_back_to_defaults(store):
     store.path.write_text("{not json", encoding="utf-8")
     assert store.get_profile() is None
-    assert store.get_settings().personality.assistant_name == "Jarvis"
+    assert store.get_settings().personality.assistant_name == "Alfred"
     store.set_profile("Alex")
     assert store.get_profile().display_name == "Alex"

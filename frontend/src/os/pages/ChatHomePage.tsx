@@ -11,9 +11,10 @@ export function ChatHomePage() {
   const [query, setQuery] = useState('');
   const [params, setParams] = useSearchParams();
   const [talk] = useState(() => params.get('talk') === '1');
+  const [greet] = useState(() => params.get('greet') === '1');
   // Drop ?talk=1 so a reload doesn't start talking again.
   useEffect(() => {
-    if (params.has('talk')) setParams({}, { replace: true });
+    if (params.has('talk') || params.has('greet')) setParams({}, { replace: true });
   }, [params, setParams]);
   const messages = useAppStore((s) => s.messages);
   const selectedModel = useAppStore((s) => s.selectedModel);
@@ -54,7 +55,7 @@ export function ChatHomePage() {
         </div>
       </aside>
       <div className="flex-1 min-w-0 flex flex-col">
-        <VoiceDock autoStart={talk} />
+        <VoiceDock autoStart={talk} greet={greet} />
         <div className="flex-1 min-h-0">
           <ChatPage />
         </div>

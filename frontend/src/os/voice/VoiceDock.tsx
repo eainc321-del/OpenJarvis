@@ -6,9 +6,10 @@ import { useCoreState } from '../core/core-state';
 import { useProfile } from '../personal/profile';
 import { PHASE_TEXT, useVoice } from './conversation';
 
-export function VoiceDock({ autoStart = false }: { autoStart?: boolean }) {
+export function VoiceDock({ autoStart = false, greet = false }: { autoStart?: boolean; greet?: boolean }) {
   const phase = useVoice((s) => s.phase);
   const heard = useVoice((s) => s.heard);
+  const said = useVoice((s) => s.said);
   const error = useVoice((s) => s.error);
   const start = useVoice((s) => s.start);
   const stop = useVoice((s) => s.stop);
@@ -21,9 +22,9 @@ export function VoiceDock({ autoStart = false }: { autoStart?: boolean }) {
   // Arriving from "Talk" on the Command page.
   useEffect(() => {
     if (!autoStart) return;
-    const t = window.setTimeout(() => void useVoice.getState().start(), 150);
+    const t = window.setTimeout(() => void useVoice.getState().start({ greet }), 150);
     return () => window.clearTimeout(t);
-  }, [autoStart]);
+  }, [autoStart, greet]);
 
   // Leaving the chat ends the conversation; Escape ends it too.
   useEffect(
@@ -79,7 +80,13 @@ export function VoiceDock({ autoStart = false }: { autoStart?: boolean }) {
           {PHASE_TEXT[phase]}
         </div>
         <div className="text-[13px] truncate" style={{ color: 'var(--color-text-tertiary)' }}>
-          {error ? error : heard ? `You said: “${heard}”` : `Speak naturally. ${assistantName} replies when you pause.`}
+          {error
+            ? error
+            : said
+              ? `${assistantName}: “${said}”`
+              : heard
+                ? `You said: “${heard}”`
+                : `Speak naturally. ${assistantName} replies when you pause.`}
         </div>
       </div>
       {canInterrupt && (

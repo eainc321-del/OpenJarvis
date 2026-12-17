@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { KeyRound, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { synthesizeSpeech } from '../../lib/api';
-import { BUTLER_VOICE_ID, personalApi, type AssistantSettings, type ElevenLabsStatus } from '../personal/api';
+import { BUTLER_VOICE_ID, personalApi, wakeApi, type AssistantSettings, type ElevenLabsStatus, type WakeState } from '../personal/api';
 import { Row, Toggle } from '../ui/form';
 
 type Voice = AssistantSettings['voice'];
@@ -38,6 +38,14 @@ export function VoiceTab({
   const [keyStatus, setKeyStatus] = useState<ElevenLabsStatus | null>(null);
   const [playing, setPlaying] = useState(false);
   const localOnly = settings.privacy.data_retention === 'local_only';
+  const name = settings.personality.assistant_name || 'Alfred';
+  const [wake, setWake] = useState<WakeState | null>(null);
+  useEffect(() => {
+    const check = () => wakeApi.state().then(setWake).catch(() => {});
+    check();
+    const t = window.setInterval(check, 10000);
+    return () => window.clearInterval(t);
+  }, []);
 
   useEffect(() => {
     personalApi.elevenlabsStatus().then(setKeyStatus).catch(() => {});
@@ -184,9 +192,34 @@ export function VoiceTab({
         )}
       </Row>
 
-      <Row label="Wake word" hint="Start talking by saying the assistant's name. Coming in a later phase.">
-        <Toggle label="Wake word" disabled checked={false} onChange={() => {}} />
+      <Row
+        label={`“Hey ${name}”`}
+        hint={`Say “Hey ${name}” to open ${name} and start talking, even when the app is closed. Needs the wake-word listener from the setup (it shows as an icon by the clock).`}
+      >
+        <Toggle label="Wake word" checked={v.wake_word} onChange={(wake_word) => update({ wake_word })} />
+        <div className="text-[13px] mt-2" style={{ color: 'var(--color-text-tertiary)' }}>
+          {wake === null
+            ? 'Checking the listener…'
+            : wake.listener_running
+              ? 'Listener is running on this computer.'
+              : 'Listener isn’t running. Start “Alfred listener” or run the setup again.'}
+        </div>
       </Row>
+
+      {v.wake_word && (
+        <>
+          <Row label="Wake sensitivity" hint="Raise it if it misses you; lower it if it wakes up on its own.">
+            <div className="flex items-center gap-4">
+              <span className="text-[13px]" style={{ color: 'var(--color-text-tertiary)' }}>Fewer false starts</span>
+              <input type="range" min={0} max={1} step={0.05} value={v.wake_sensitivity} onChange={(e) => update({ wake_sensitivity: Number(e.target.value) })} className="flex-1 accent-[#80DCE8]" aria-label="Wake sensitivity" />
+              <span className="text-[13px]" style={{ color: 'var(--color-text-tertiary)' }}>Wakes more easily</span>
+            </div>
+          </Row>
+          <Row label="Greeting" hint="What it says when it wakes up. Leave blank for “Good evening, …. What can I do for you?”">
+            <input className="jos-input" maxLength={200} placeholder="e.g. Welcome home, sir." value={v.greeting} onChange={(e) => update({ greeting: e.target.value })} />
+          </Row>
+        </>
+      )}
     </>
   );
 }

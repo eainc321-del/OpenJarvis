@@ -22,6 +22,8 @@ export interface AssistantSettings {
     voice_id: string;
     speed: number;
     wake_word: boolean;
+    wake_sensitivity: number;
+    greeting: string;
   };
   ai: {
     provider: 'auto' | 'local' | 'anthropic' | 'openai' | 'google' | 'openrouter';
@@ -71,6 +73,20 @@ export const personalApi = {
   /** An empty key removes the saved one. The key is never sent back. */
   setElevenlabsKey: (api_key: string) =>
     call<ElevenLabsStatus>('/voice/elevenlabs', 'PUT', { api_key }),
+};
+
+export interface WakeState {
+  enabled: boolean;
+  sensitivity: number;
+  busy: boolean;
+  assistant_name: string;
+  windows: number;
+  /** The "Hey Alfred" listener checked in recently. */
+  listener_running: boolean;
+}
+
+export const wakeApi = {
+  state: () => call<WakeState>('/wake/state'),
 };
 
 export interface ElevenLabsStatus {

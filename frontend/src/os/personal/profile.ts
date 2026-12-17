@@ -10,6 +10,9 @@ interface ProfileState {
   profile: Profile | null;
   assistantName: string;
   voiceEnabled: boolean;
+  /** Custom wake-up greeting; blank means one for the time of day. */
+  greeting: string;
+  addressAs: string;
   /** Personality instructions for typed chat and for spoken conversation. */
   prompts: { chat: string; voice: string };
   boot: () => Promise<void>;
@@ -22,6 +25,8 @@ interface ProfileState {
 const fromSettings = (s: AssistantSettings) => ({
   assistantName: s.personality.assistant_name,
   voiceEnabled: s.voice.enabled,
+  greeting: s.voice.greeting,
+  addressAs: s.personality.address_user_as,
 });
 
 async function loadPrompts(set: (p: Partial<ProfileState>) => void) {
@@ -40,7 +45,9 @@ export const useProfile = create<ProfileState>((set) => ({
   phase: 'loading',
   error: null,
   profile: null,
-  assistantName: 'Jarvis',
+  assistantName: 'Alfred',
+  greeting: '',
+  addressAs: '',
   voiceEnabled: true,
   prompts: { chat: '', voice: '' },
 

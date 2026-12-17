@@ -8,6 +8,7 @@ import { LoadingScreen, OfflineScreen, SetupScreen } from '../personal/Onboardin
 import { useProfile } from '../personal/profile';
 import { Rail } from './Rail';
 import { TopBar } from './TopBar';
+import { useWakeEvents } from '../voice/wakeEvents';
 
 /** jarvis-os: the OS shell. Replaces the upstream Layout. */
 export function OsLayout() {
@@ -17,6 +18,14 @@ export function OsLayout() {
   const isStreaming = useAppStore((s) => s.streamState.isStreaming);
   const setLive = useCoreStore((s) => s.setLive);
   const owner = useCoreStore((s) => s.owner);
+  const assistantName = useProfile((s) => s.assistantName);
+
+  // "Hey Alfred" from the background listener wakes this window.
+  useWakeEvents(phase === 'ready');
+  // The listener finds this window by its title.
+  useEffect(() => {
+    document.title = assistantName;
+  }, [assistantName]);
 
   useEffect(() => {
     void boot();

@@ -136,6 +136,16 @@ voice = [
     "sounddevice>=0.5",  # play_wav / record_until_silence in speech/voice_io.py
     "numpy>=1.24",
 ]
+# "Hey Alfred" wake-word listener (python -m openjarvis.wake). Runs the bundled
+# ONNX models directly; double-checks with faster-whisper from the speech extra.
+wake = [
+    "onnxruntime>=1.17",
+    "sounddevice>=0.5",
+    "numpy>=1.24",
+    "pystray>=0.19",
+    "Pillow>=10",
+    "faster-whisper>=1.0",
+]
 # Apple Foundation Models (on-device AFM 3). Needs an Apple Silicon Mac on
 # macOS 26+ with Apple Intelligence enabled. The SDK compiles Swift bindings
 # at install time, so a full Xcode is required -- Command Line Tools alone
