@@ -13,6 +13,8 @@ const SCOPE_WHY: Record<string, string> = {
   read_products: 'products, prices and costs',
   write_products: 'price changes you approve',
   read_inventory: 'stock levels',
+  write_inventory: 'stock changes you approve',
+  read_locations: 'where your stock is kept',
   write_discounts: 'discount codes you approve',
   read_merchant_managed_fulfillment_orders: 'orders waiting to ship',
   write_merchant_managed_fulfillment_orders: 'marking orders shipped when you approve',

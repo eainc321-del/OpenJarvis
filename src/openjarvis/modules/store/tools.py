@@ -19,6 +19,7 @@ from openjarvis.tools._stubs import BaseTool, ToolSpec
 KIND_PRICE = "store.set_price"
 KIND_DISCOUNT = "store.discount"
 KIND_FULFILL = "store.fulfill"
+KIND_STOCK = "store.set_stock"
 
 MAX_DISCOUNT_PERCENT = 90
 
@@ -336,6 +337,67 @@ class StoreProposeDiscount(_StoreTool):
         return f"Proposed: {item['title']} ({details}). Waiting for approval."
 
 
+class StoreProposeStock(_StoreTool):
+    name = "store_propose_stock_change"
+    description = (
+        "Propose setting how many of a product are available (e.g. after a "
+        "restock or a stock count)." + _APPROVAL_NOTE
+    )
+    parameters = _obj(
+        {
+            "product": {"type": "string", "description": "Product name"},
+            "quantity": {"type": "integer", "description": "New number available"},
+            "location": {
+                "type": "string",
+                "description": "Only if the shop has several locations",
+            },
+        },
+        ["product", "quantity"],
+    )
+
+    def run(
+        self, product: str = "", quantity: int = -1, location: str = "", **_: Any
+    ) -> str:
+        try:
+            qty = int(quantity)
+        except (TypeError, ValueError):
+            return "The quantity must be a whole number."
+        if qty < 0:
+            return "The quantity can't be below zero."
+        try:
+            p = _one_product(self.service, product)
+        except LookupError as exc:
+            return str(exc)
+        info = self.service.client().stock_levels(p["variant_id"])
+        levels = info["levels"]
+        if not info["inventory_item_id"] or not levels:
+            return f"{p['name']} isn't stocked at any location."
+        if len(levels) > 1:
+            want = str(location or "").strip().lower()
+            picked = [lv for lv in levels if want and want in lv["location"].lower()]
+            if len(picked) != 1:
+                names = ", ".join(lv["location"] for lv in levels)
+                return f"{p['name']} is stocked at several places: {names}. Which one?"
+            levels = picked
+        lv = levels[0]
+        where = f" at {lv['location']}" if len(info["levels"]) > 1 else ""
+        details = f"{lv['available']} → {qty} available{where}"
+        item = self.queue.propose(
+            "store",
+            KIND_STOCK,
+            f"Set stock of {p['name']}",
+            details,
+            {
+                "inventory_item_id": info["inventory_item_id"],
+                "location_id": lv["location_id"],
+                "name": p["name"],
+                "quantity": qty,
+                "expected": lv["available"],
+            },
+        )
+        return f"Proposed: {item['title']}, {details}. Waiting for approval."
+
+
 class StoreProposeFulfillment(_StoreTool):
     name = "store_propose_mark_shipped"
     description = (
@@ -392,6 +454,7 @@ TOOL_CLASSES = (
     StoreLowStock,
     StoreProposePrice,
     StoreProposeDiscount,
+    StoreProposeStock,
     StoreProposeFulfillment,
 )
 TOOL_NAMES = frozenset(c.name for c in TOOL_CLASSES)
@@ -435,6 +498,26 @@ def register_store_executors(get_service: Callable[[], StoreService]) -> None:
         svc.forget()
         return f"Order {params['name']} is marked as shipped."
 
+    def set_stock(params: dict) -> str:
+        svc = get_service()
+        try:
+            svc.client().set_stock(
+                params["inventory_item_id"],
+                params["location_id"],
+                int(params["quantity"]),
+                params.get("expected"),
+            )
+        except Exception as exc:
+            if "changeFromQuantity" in str(exc) or "compare" in str(exc).lower():
+                raise RuntimeError(
+                    "Stock changed since this was proposed (a sale, probably). "
+                    "Ask Alfred again."
+                ) from exc
+            raise
+        svc.forget()
+        return f"{params['name']} now has {params['quantity']} available."
+
     register_executor(KIND_PRICE, set_price)
     register_executor(KIND_DISCOUNT, discount)
     register_executor(KIND_FULFILL, fulfill)
+    register_executor(KIND_STOCK, set_stock)

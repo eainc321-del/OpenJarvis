@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { preferredClaude } from './preferred-claude';
 import type {
   Conversation,
   ChatMessage,
@@ -495,6 +496,9 @@ export const useAppStore = create<AppState>((set, get) => {
           (state.settings.defaultModel &&
             chatModels.some((m) => m.id === state.settings.defaultModel) &&
             state.settings.defaultModel) ||
+          // jarvis-os: with an Anthropic key, Claude is the brain by default
+          // (the modules' tools work far better with it).
+          preferredClaude(chatModels.map((m) => m.id)) ||
           chatModels[0]?.id ||
           models.find((m) => !isEmbedOnlyModel(m.id))?.id ||
           '';

@@ -78,3 +78,4 @@ Keep this list current. It is the checklist for every upstream merge.
 | `src/openjarvis/server/app.py` | Starts the modules runtime (`openjarvis.modules.runtime.start_modules`) after the personal router | store |
 | `frontend/src/App.tsx` | Routes `/modules`, `/store`, `/approvals` | store |
 | `frontend/src/components/Chat/MessageBubble.tsx` | Only `$$…$$` is maths (`singleDollarTextMath: false`), so prices show as written | store |
+| `frontend/src/lib/store.ts` | With no default model set, prefers a Claude model when one is listed (`preferredClaude`) | store |

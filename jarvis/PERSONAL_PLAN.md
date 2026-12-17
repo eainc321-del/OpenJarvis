@@ -10,7 +10,7 @@ Decisions so far (owner, 2026-12-17):
 
 ## Progress
 
-- **M0 + M1 built (2026-12-17), see ADR 0011.** Modules page, Store page with a guided Shopify setup, Alfred's store tools by voice and chat, Approvals inbox (price changes, discount codes, marking orders shipped), first-wake store briefing, and pop-up alerts. Still to come in M1: customer email replies, stock changes, approving by voice, a scheduled briefing, WhatsApp alerts, ad spend, supplier messages.
+- **M0 + M1 built (2026-12-17), see ADR 0011.** Modules page, Store page with a guided Shopify setup, Alfred's store tools by voice and chat, Approvals inbox (price changes, discount codes, marking orders shipped), first-wake store briefing, and pop-up alerts. Also built: stock changes, approving by voice, a daily briefing pop-up, and Claude as the default brain when a key is set. Still to come in M1, needing the owner's own accounts on their PC: customer email replies (Gmail), WhatsApp alerts and supplier messages, ad spend. Setup steps: [HOME_SETUP.md](HOME_SETUP.md).
 
 ## M0. Foundations (needed by every module)
 

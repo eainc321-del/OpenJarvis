@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from openjarvis.core.types import ToolCall
 from openjarvis.modules.approvals import ApprovalQueue
 from openjarvis.modules.registry import ModuleStore
-from openjarvis.modules.runtime import ModuleRuntime
+from openjarvis.modules.runtime import TOOL_NAMES, ModuleRuntime
 from openjarvis.modules.store.service import StoreService
 from openjarvis.modules.store.shopify import (
     Credentials,
@@ -20,7 +20,6 @@ from openjarvis.modules.store.shopify import (
     ShopifyError,
     normalise_shop,
 )
-from openjarvis.modules.store.tools import TOOL_NAMES
 from openjarvis.personal.routes import router
 from openjarvis.personal.store import PersonalStore
 from openjarvis.tools._stubs import ToolExecutor
@@ -260,7 +259,8 @@ def test_alerts_pop_once(api):
     assert "store:late:gid://shopify/Order/1001" in ids
     assert "store:return:gid://shopify/Order/1006" in ids
     assert api.get(f"{P}/alerts?only_new=true").json()["alerts"] == []
-    assert len(api.get(f"{P}/alerts").json()["alerts"]) == len(first)
+    store_alerts = [a for a in first if a.get("kind") != "briefing"]
+    assert len(api.get(f"{P}/alerts").json()["alerts"]) == len(store_alerts)
 
 
 # -- Alfred's tools and the approvals inbox -----------------------------------
@@ -394,3 +394,169 @@ def test_system_prompt_mentions_store_only_when_on(api):
     connect(api)
     prompt = api.get(f"{P}/system-prompt?voice=true").json()["prompt"]
     assert "Alfred Demo Store" in prompt and "Approvals inbox" in prompt
+
+
+# -- stock changes ---------------------------------------------------------------
+
+
+def test_stock_change_waits_then_runs_once(api, agent, shop):
+    connect(api)
+    msg = call(agent, "store_propose_stock_change", product="roller", quantity=40)
+    assert "0 → 40 available" in msg.content
+    assert not [m for m in shop.mutations if m[0] == "set_stock"]
+    item = api.get(f"{P}/approvals").json()["items"][0]
+    done = api.post(f"{P}/approvals/{item['id']}/approve").json()
+    assert done["status"] == "done" and "40 available" in done["result"]
+    q = shop.mutations[-1][1]["input"]["quantities"][0]
+    assert q["quantity"] == 40 and q["changeFromQuantity"] == 0
+    assert "@idempotent(key:" in shop.queries[-1]
+    assert shop.product(3)["variants"]["nodes"][0]["inventoryQuantity"] == 40
+
+
+def test_stock_changed_meanwhile_is_refused(api, agent, shop):
+    connect(api)
+    call(agent, "store_propose_stock_change", product="posture", quantity=10)
+    shop.product(2)["variants"]["nodes"][0]["inventoryQuantity"] = 2  # a sale
+    item = api.get(f"{P}/approvals").json()["items"][0]
+    done = api.post(f"{P}/approvals/{item['id']}/approve").json()
+    assert done["status"] == "failed" and "Ask Alfred again" in done["result"]
+
+
+def test_stock_with_two_locations_asks_which(api, agent, shop):
+    connect(api)
+    shop.product(1)["variants"]["nodes"][0]["_warehouse"] = 7
+    msg = call(agent, "store_propose_stock_change", product="projector", quantity=9)
+    assert "several places: Home, Warehouse" in msg.content
+    ok = call(
+        agent,
+        "store_propose_stock_change",
+        product="projector",
+        quantity=9,
+        location="warehouse",
+    )
+    assert "7 → 9 available at Warehouse" in ok.content
+    assert (
+        "can't be below zero"
+        in call(
+            agent, "store_propose_stock_change", product="projector", quantity=-1
+        ).content
+    )
+
+
+# -- approving by voice ----------------------------------------------------------
+
+
+def run_turn(agent, said):
+    """What the server does: the agent's run sees the owner's words first."""
+    agent.run(said)
+
+
+@pytest.fixture
+def talking_agent():
+    seen = []
+    a = SimpleNamespace(_tools=[], _executor=ToolExecutor([]))
+    a.run = lambda text, *a_, **k: seen.append(text)
+    a.seen = seen
+    return a
+
+
+@pytest.fixture
+def vapi(rt, secrets, talking_agent):
+    app = FastAPI()
+    app.state.personal_store = secrets
+    app.state.modules_runtime = rt
+    app.state.agent = talking_agent
+    app.include_router(router)
+    return TestClient(app)
+
+
+def test_voice_approval_needs_the_owners_words(vapi, talking_agent, shop):
+    a = talking_agent
+    connect(vapi)
+    call(a, "store_propose_discount", code="VIP10", percent=10)
+    listed = call(a, "approvals_list").content
+    assert listed.startswith("1. Create discount code VIP10")
+    # The model deciding by itself is refused.
+    run_turn(a, "How's the store doing?")
+    no = call(a, "approvals_decide", item="1", decision="approve")
+    assert not no.success and "not just told you" in no.content
+    run_turn(a, "Don't approve that yet")
+    assert not call(a, "approvals_decide", item="1", decision="approve").success
+    assert shop.mutations == []
+    # The owner says yes.
+    run_turn(a, "Yes, approve the VIP discount")
+    yes = call(a, "approvals_decide", item="vip10", decision="approve")
+    assert yes.success and "Discount code VIP10 is live" in yes.content
+    assert shop.mutations[0][0] == "discount"
+    assert a.seen[-1] == "Yes, approve the VIP discount"  # still runs the real agent
+
+
+def test_voice_reject_and_ambiguity(vapi, talking_agent, shop):
+    a = talking_agent
+    connect(vapi)
+    call(a, "store_propose_discount", code="A5", percent=5)
+    call(a, "store_propose_discount", code="B7", percent=7)
+    run_turn(a, "No, reject it")
+    which = call(a, "approvals_decide", item="it", decision="reject")
+    assert not which.success and "which one" in which.content
+    gone = call(a, "approvals_decide", item="B7", decision="reject")
+    assert gone.success and "Rejected" in gone.content
+    assert vapi.get(f"{P}/approvals").json()["pending"] == 1
+    assert shop.mutations == []
+
+
+def test_old_words_do_not_count(rt, monkeypatch):
+    from openjarvis.modules import approval_tools as at
+
+    h = at.Heard()
+    h.note("yes approve it")
+    assert h.says(True) and not h.says(False)
+    monkeypatch.setattr(at, "FRESH_FOR", -1)
+    assert not h.says(True)
+
+
+def test_agent_is_wrapped_once(vapi, talking_agent, rt):
+    connect(vapi)
+    first = talking_agent.run
+    rt.sync_agent(talking_agent)
+    assert talking_agent.run is first
+    talking_agent.run("hello")
+    assert talking_agent.seen == ["hello"]  # noted once, passed through once
+
+
+# -- the daily briefing pop-up ---------------------------------------------------
+
+
+def test_daily_briefing_pops_once_after_its_time(api, rt):
+    from datetime import datetime
+
+    now = {"t": datetime(2026, 12, 18, 7, 59)}
+    rt.clock = lambda: now["t"]
+    connect(api)
+    assert api.get(f"{P}/briefing/schedule").json() == {"time": "08:00"}
+
+    def daily():
+        alerts = api.get(f"{P}/alerts?only_new=true").json()["alerts"]
+        return [a for a in alerts if a.get("kind") == "briefing"]
+
+    assert daily() == []  # too early
+    now["t"] = datetime(2026, 12, 18, 10, 30)  # PC switched on late
+    got = daily()
+    assert len(got) == 1 and "need shipping" in got[0]["body"]
+    assert daily() == []  # once a day
+    now["t"] = datetime(2026, 12, 19, 8, 0)
+    assert len(daily()) == 1
+
+
+def test_briefing_time_setting(api, rt):
+    from datetime import datetime
+
+    rt.clock = lambda: datetime(2026, 12, 18, 23, 0)
+    connect(api)
+    assert api.put(f"{P}/briefing/schedule", json={"time": "25:00"}).status_code == 422
+    assert api.put(f"{P}/briefing/schedule", json={"time": ""}).json()["time"] == ""
+    alerts = api.get(f"{P}/alerts?only_new=true").json()["alerts"]
+    assert not [a for a in alerts if a.get("kind") == "briefing"]
+    assert api.put(f"{P}/briefing/schedule", json={"time": "07:30"}).json() == {
+        "time": "07:30"
+    }

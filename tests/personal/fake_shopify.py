@@ -33,6 +33,7 @@ class FakeShop:
         self.token = "fake-token-123"
         self.calls: list[str] = []
         self.mutations: list[tuple[str, dict]] = []
+        self.queries: list[str] = []
         self.fail_next: Optional[str] = None
         self.products = [
             self._product(1, "Galaxy Star Projector", 39.99, 11.20, 42),
@@ -162,6 +163,7 @@ class FakeShop:
             return httpx.Response(401, json={"errors": "Unauthorized"})
         body = json.loads(request.content)
         m = re.search(r"(?:query|mutation)\s+(\w+)", body["query"])
+        self.queries.append(body["query"])
         op = m.group(1) if m else "?"
         self.calls.append(op)
         if self.fail_next == op:
@@ -228,6 +230,73 @@ class FakeShop:
                 "userErrors": [],
             }
         }
+
+    def _variant(self, variant_id: str) -> Optional[dict]:
+        for p in self.products:
+            for v in p["variants"]["nodes"]:
+                if v["id"] == variant_id:
+                    return v
+        return None
+
+    def op_AlfredStockLevels(self, v: dict) -> dict:
+        var = self._variant(v["id"])
+        if var is None:
+            return {"productVariant": None}
+        n = var["id"].rsplit("/", 1)[1]
+        return {
+            "productVariant": {
+                "inventoryItem": {
+                    "id": f"gid://shopify/InventoryItem/{n}",
+                    "inventoryLevels": {
+                        "nodes": [
+                            {
+                                "location": {
+                                    "id": f"gid://shopify/Location/{i}",
+                                    "name": name,
+                                },
+                                "quantities": [{"name": "available", "quantity": qty}],
+                            }
+                            for i, (name, qty) in enumerate(
+                                self.locations(var), start=1
+                            )
+                        ]
+                    },
+                }
+            }
+        }
+
+    def locations(self, var: dict) -> list[tuple[str, int]]:
+        extra = var.get("_warehouse")
+        main = [("Home", var["inventoryQuantity"])]
+        return main + ([("Warehouse", extra)] if extra is not None else [])
+
+    def op_AlfredSetStock(self, v: dict) -> dict:
+        self.mutations.append(("set_stock", v))
+        q = v["input"]["quantities"][0]
+        n = q["inventoryItemId"].rsplit("/", 1)[1]
+        var = self._variant(f"gid://shopify/ProductVariant/{n}")
+        if q["locationId"].endswith("/1"):
+            if q["changeFromQuantity"] != var["inventoryQuantity"]:
+                return {
+                    "inventorySetQuantities": {
+                        "userErrors": [
+                            {
+                                "field": [
+                                    "input",
+                                    "quantities",
+                                    "0",
+                                    "changeFromQuantity",
+                                ],
+                                "message": "The compareQuantity value does not "
+                                "match the persisted value.",
+                            }
+                        ]
+                    }
+                }
+            var["inventoryQuantity"] = q["quantity"]
+        else:
+            var["_warehouse"] = q["quantity"]
+        return {"inventorySetQuantities": {"userErrors": []}}
 
     def op_AlfredFulfillmentOrders(self, v: dict) -> dict:
         order = next((o for o in self.orders if o["id"] == v["id"]), None)

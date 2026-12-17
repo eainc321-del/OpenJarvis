@@ -65,7 +65,7 @@ export function ApprovalsPage() {
     <Page
       label="Business"
       title="Approvals"
-      intro="Alfred never changes your shop on his own. Price changes, discount codes and shipping updates he suggests wait here until you approve them. Unanswered ones lapse after a week."
+      intro="Alfred never changes your shop on his own. Price changes, stock changes, discount codes and shipping updates he suggests wait here until you approve them, here or by saying “yes, approve it”. Unanswered ones lapse after a week."
     >
       <div className="mt-6 grid gap-3">
         {items === null ? <Empty>Loading…</Empty> : pending.length === 0 ? (

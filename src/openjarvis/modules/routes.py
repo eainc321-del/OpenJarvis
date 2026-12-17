@@ -222,6 +222,27 @@ def briefing(rt: ModuleRuntime = Depends(runtime)) -> dict[str, str]:
     return {"text": rt.briefing()}
 
 
+class BriefingBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # "HH:MM" on this computer's clock; empty turns the daily pop-up off.
+    time: str = Field(default="", max_length=5)
+
+
+@router.get("/briefing/schedule")
+def briefing_schedule(rt: ModuleRuntime = Depends(runtime)) -> dict[str, str]:
+    return {"time": rt.briefing_time()}
+
+
+@router.put("/briefing/schedule")
+def set_briefing_schedule(
+    body: BriefingBody, rt: ModuleRuntime = Depends(runtime)
+) -> dict[str, str]:
+    try:
+        return {"time": rt.set_briefing_time(body.time)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @router.get("/alerts")
 def alerts(
     only_new: bool = False, rt: ModuleRuntime = Depends(runtime)

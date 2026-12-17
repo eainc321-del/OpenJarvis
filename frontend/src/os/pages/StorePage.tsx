@@ -49,11 +49,22 @@ export function StorePage() {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [briefAt, setBriefAt] = useState<string | null>(null);
   const money = useMoney(status?.currency || 'USD');
 
   useEffect(() => {
     modulesApi.storeStatus().then(setStatus).catch((e) => setError(errorText(e)));
+    modulesApi.briefingTime().then((r) => setBriefAt(r.time)).catch(() => setBriefAt(null));
   }, []);
+
+  const saveBriefAt = async (time: string) => {
+    try {
+      setBriefAt((await modulesApi.setBriefingTime(time)).time);
+      toast.success(time ? `Daily briefing at ${time}` : 'Daily briefing pop-up off');
+    } catch (e) {
+      toast.error(errorText(e));
+    }
+  };
 
   const load = useCallback(async (p: Period, fresh = false) => {
     setLoading(true);
@@ -272,6 +283,7 @@ export function StorePage() {
             <li>“Which orders still need shipping?”</li>
             <li>“What’s my margin on the star projector?”</li>
             <li>“Make a 15% discount code for the weekend.”</li>
+            <li>“I restocked the roller, set it to 40.” … “Yes, approve it.”</li>
           </ul>
           <button type="button" className="jos-btn mt-4" onClick={() => navigate('/approvals')}>Open Approvals</button>
         </Panel>
@@ -291,6 +303,22 @@ export function StorePage() {
               }}
             />
           </label>
+          {briefAt !== null && (
+            <label className="flex items-center justify-between gap-4 py-1 mt-2">
+              <span className="text-[14px]" style={{ color: 'var(--color-text-secondary)' }}>
+                Daily briefing pop-up
+                <span className="block text-[12px]" style={{ color: 'var(--color-text-tertiary)' }}>Or as soon as your PC is on after that time. Clear it to turn off.</span>
+              </span>
+              <input
+                className="jos-input h-9 w-32 jos-mono"
+                type="time"
+                value={briefAt}
+                aria-label="Daily briefing time"
+                onChange={(e) => setBriefAt(e.target.value)}
+                onBlur={(e) => void saveBriefAt(e.target.value)}
+              />
+            </label>
+          )}
           <div className="mt-4 flex items-center justify-between gap-4 pt-4" style={{ borderTop: '1px solid var(--color-border-subtle)' }}>
             <span className="text-[13px]" style={{ color: 'var(--color-text-tertiary)' }}>Connected with {status.method === 'token' ? 'an access token' : 'a Shopify app'}. Keys are kept only on this computer.</span>
             <button type="button" className="jos-btn" onClick={() => void disconnect()}>Disconnect</button>

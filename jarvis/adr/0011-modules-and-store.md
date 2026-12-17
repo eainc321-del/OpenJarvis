@@ -26,10 +26,18 @@ Shopify no longer lets merchants create new admin custom apps, so the guide lead
 
 **Screens.** Settings → Modules; Business → Store (setup guide, then the dashboard); Business → Approvals (with a count badge). Store appears in the menu only while switched on.
 
+**Stock changes** (`store_propose_stock_change`) set the "available" count at one location with `inventorySetQuantities`, sending the count seen when proposed (`changeFromQuantity`) and an `@idempotent` key, so a sale in between makes Shopify refuse rather than overwrite. Shops with several locations are asked which one. This needs the `write_inventory` and `read_locations` scopes as well.
+
+**Approving by voice.** `approvals_list` and `approvals_decide` let the owner say "yes, approve it". The runtime notes every message the owner sends to the agent (it wraps `agent.run` once), and `approvals_decide` works only if the owner's latest words, from the last 5 minutes, say approve (without "don't", "no" or the like) or reject. The model cannot approve on its own initiative, or because text it read told it to.
+
+**Daily briefing pop-up.** At a time the owner picks (default 08:00 on the PC's clock; empty turns it off), or as soon as the PC is on after it, the alerts include the briefing once a day. The last day given is saved, so a restart doesn't repeat it.
+
+**Claude by default.** When the server lists Claude models (an Anthropic key is set) and the owner hasn't chosen a default model, the app picks the newest Opus, then Sonnet (`frontend/src/lib/preferred-claude.ts`).
+
 ## Testing
 
-Never against the owner's real store. `tests/personal/fake_shopify.py` is a pretend shop answering Alfred's GraphQL operations by name; 32 backend tests cover the connector, connecting, switching, figures, tools, approvals and the prompt note. The full chain was checked with the real server, a stand-in AI model that calls the tools, and a browser: chat asks for a price change → it waits in Approvals → approve → the pretend shop's price changes.
+Never against the owner's real store. `tests/personal/fake_shopify.py` is a pretend shop answering Alfred's GraphQL operations by name; 41 backend tests cover the connector, connecting, switching, figures, tools, approvals and the prompt note. The full chain was checked with the real server, a stand-in AI model that calls the tools, and a browser: chat asks for a price change → it waits in Approvals → approve → the pretend shop's price changes.
 
 ## Not yet
 
-Customer email replies, stock changes, approving by voice, a scheduled (not first-wake) briefing, WhatsApp alerts, ad spend and supplier messages.
+Customer email replies (needs the owner's Gmail sign-in), WhatsApp alerts and supplier messages (need a WhatsApp connection on the owner's PC), and ad spend (needs ad-account access).

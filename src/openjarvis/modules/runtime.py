@@ -10,18 +10,33 @@ from __future__ import annotations
 
 import logging
 import threading
+from datetime import datetime
 from typing import Any, Optional
 
+from openjarvis.modules.approval_tools import (
+    TOOL_NAMES as APPROVAL_TOOL_NAMES,
+)
+from openjarvis.modules.approval_tools import (
+    ApprovalsDecide,
+    ApprovalsList,
+    Heard,
+)
 from openjarvis.modules.approvals import ApprovalQueue
 from openjarvis.modules.registry import ModuleStore
 from openjarvis.modules.store.service import StoreService
 from openjarvis.modules.store.tools import (
-    TOOL_NAMES,
+    TOOL_NAMES as STORE_TOOL_NAMES,
+)
+from openjarvis.modules.store.tools import (
     register_store_executors,
     store_tools,
 )
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_BRIEFING_TIME = "08:00"
+
+TOOL_NAMES = STORE_TOOL_NAMES | APPROVAL_TOOL_NAMES
 
 
 class ModuleRuntime:
@@ -31,13 +46,17 @@ class ModuleRuntime:
         modules: Optional[ModuleStore] = None,
         approvals: Optional[ApprovalQueue] = None,
         store: Optional[StoreService] = None,
+        clock=datetime.now,  # this computer's local time
     ) -> None:
+        self.clock = clock
         self.modules = modules or ModuleStore()
         self.approvals = approvals or ApprovalQueue()
         self.store = store or StoreService(self.modules, secrets)
         # Alerts already shown, so each one pops up once.
         self._seen: set[str] = set()
         self._seen_lock = threading.Lock()
+        # What the owner last said, so Alfred approves only when told to.
+        self.heard = Heard()
         register_store_executors(lambda: self.store)
 
     # -- what Alfred can do ----------------------------------------------------
@@ -46,7 +65,27 @@ class ModuleRuntime:
         return self.modules.enabled("store") and self.store.connected()
 
     def tools(self) -> list:
-        return store_tools(self.store, self.approvals) if self.store_active() else []
+        if not self.store_active():
+            return []
+        return [
+            *store_tools(self.store, self.approvals),
+            ApprovalsList(self.approvals),
+            ApprovalsDecide(self.approvals, self.heard),
+        ]
+
+    def _listen_to(self, agent: Any) -> None:
+        """Note each message the owner sends before the agent answers it."""
+        if getattr(agent, "_jos_heard", None) is self.heard:
+            return
+        inner = agent.run
+        heard = self.heard
+
+        def run(input, *args, **kwargs):  # noqa: A002 - agent signature
+            heard.note(input)
+            return inner(input, *args, **kwargs)
+
+        agent.run = run
+        agent._jos_heard = heard
 
     def sync_agent(self, agent: Any) -> None:
         """Give the assistant the tools of the modules that are on."""
@@ -61,7 +100,13 @@ class ModuleRuntime:
         if isinstance(table, dict):
             for name in TOOL_NAMES:
                 table.pop(name, None)
-        for tool in self.tools():
+        wanted = self.tools()
+        if wanted:
+            try:
+                self._listen_to(agent)
+            except Exception:  # noqa: BLE001 - an agent we can't wrap
+                logger.debug("Could not watch agent input", exc_info=True)
+        for tool in wanted:
             tools.append(tool)
             if isinstance(table, dict):
                 table[tool.spec.name] = tool
@@ -75,10 +120,12 @@ class ModuleRuntime:
             f"You look after the user's Shopify store, {name}. For questions "
             "about sales, orders, shipping, stock, products or profit, use the "
             "store_ tools rather than guessing, and quote their figures. You "
-            "cannot change the store yourself: price changes, discount codes "
-            "and marking orders shipped are proposed with the store_propose_ "
-            "tools and wait in the Approvals inbox until the user approves them. "
-            "Say so plainly when you propose one."
+            "cannot change the store yourself: price changes, stock changes, "
+            "discount codes and marking orders shipped are proposed with the "
+            "store_propose_ tools and wait in the Approvals inbox until the user "
+            "approves them. Say so plainly when you propose one. When the user "
+            "tells you to approve or reject something, use approvals_list and "
+            "approvals_decide."
         )
 
     # -- alerts ----------------------------------------------------------------
@@ -105,7 +152,49 @@ class ModuleRuntime:
         with self._seen_lock:
             fresh = [a for a in out if a["id"] not in self._seen]
             self._seen.update(a["id"] for a in fresh)
+        daily = self._daily_briefing()
+        if daily:
+            fresh.insert(0, daily)
         return fresh
+
+    # -- the daily briefing pop-up ---------------------------------------------
+
+    def briefing_time(self) -> str:
+        """'HH:MM' on this computer's clock, or '' for off."""
+        value = self.modules.get("briefing").get("time", DEFAULT_BRIEFING_TIME)
+        return value if value == "" or _valid_time(value) else DEFAULT_BRIEFING_TIME
+
+    def set_briefing_time(self, value: str) -> str:
+        value = (value or "").strip()
+        if value and not _valid_time(value):
+            raise ValueError("Use a time like 08:00, or leave it empty for off.")
+        self.modules.update("briefing", time=value)
+        return value
+
+    def _daily_briefing(self) -> Optional[dict]:
+        """Once a day, at or after the chosen time (or when the PC comes on)."""
+        when = self.briefing_time()
+        if not when or not self.store_active():
+            return None
+        now = self.clock()
+        hour, minute = (int(x) for x in when.split(":"))
+        if (now.hour, now.minute) < (hour, minute):
+            return None
+        today = now.date().isoformat()
+        with self._seen_lock:
+            if self.modules.get("briefing").get("last_given") == today:
+                return None
+            self.modules.update("briefing", last_given=today)
+        text = self.briefing()
+        if not text:
+            return None
+        return {
+            "id": f"briefing:{today}",
+            "title": "Your morning briefing",
+            "body": text,
+            "link": "/store",
+            "kind": "briefing",
+        }
 
     def briefing(self) -> str:
         parts = []
@@ -142,3 +231,11 @@ def start_modules(app) -> None:
     """At server start: hand Alfred the tools of the modules already on."""
     rt = get_runtime(app)
     rt.sync_agent(getattr(app.state, "agent", None))
+
+
+def _valid_time(value: str) -> bool:
+    try:
+        datetime.strptime(value, "%H:%M")
+    except ValueError:
+        return False
+    return len(value) == 5

@@ -42,7 +42,8 @@ export function useModuleAlerts(active: boolean): void {
       if (stopped || alerts.length === 0) return;
       alerts.slice(0, MAX_TOASTS).forEach((a) => {
         const open = () => navigate(a.link);
-        toast(a.title, { description: a.body, action: { label: 'Open', onClick: open }, duration: 10_000 });
+        const long = a.kind === 'briefing';
+        toast(a.title, { description: a.body, action: { label: 'Open', onClick: open }, duration: long ? 60_000 : 10_000 });
         popUp(a, open);
       });
       if (alerts.length > MAX_TOASTS) {

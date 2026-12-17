@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 import threading
 import time
+import uuid
 from dataclasses import dataclass
 from typing import Any, Optional
 
@@ -31,6 +32,8 @@ SCOPES = [
     "read_products",
     "write_products",
     "read_inventory",
+    "write_inventory",
+    "read_locations",
     "write_discounts",
     "read_merchant_managed_fulfillment_orders",
     "write_merchant_managed_fulfillment_orders",
@@ -246,6 +249,78 @@ class ShopifyClient:
             {"discount": discount},
         )
         payload = data.get("discountCodeBasicCreate") or {}
+        _raise_user_errors(payload)
+        return payload
+
+    def stock_levels(self, variant_id: str) -> dict:
+        """Where a variant is stocked: inventory item and 'available' per location."""
+        data = self.graphql(
+            """query AlfredStockLevels($id: ID!) {
+  productVariant(id: $id) {
+    inventoryItem {
+      id
+      inventoryLevels(first: 20) {
+        nodes {
+          location { id name }
+          quantities(names: ["available"]) { name quantity }
+        }
+      }
+    }
+  }
+}""",
+            {"id": variant_id},
+        )
+        item = (data.get("productVariant") or {}).get("inventoryItem") or {}
+        levels = []
+        for n in (item.get("inventoryLevels") or {}).get("nodes", []):
+            qty = next(
+                (
+                    q["quantity"]
+                    for q in n.get("quantities") or []
+                    if q["name"] == "available"
+                ),
+                0,
+            )
+            levels.append(
+                {
+                    "location_id": n["location"]["id"],
+                    "location": n["location"]["name"],
+                    "available": qty,
+                }
+            )
+        return {"inventory_item_id": item.get("id"), "levels": levels}
+
+    def set_stock(
+        self,
+        inventory_item_id: str,
+        location_id: str,
+        quantity: int,
+        expected: Optional[int],
+    ) -> dict:
+        """Set 'available' stock; Shopify refuses if it changed from ``expected``."""
+        data = self.graphql(
+            """mutation AlfredSetStock($input: InventorySetQuantitiesInput!) {
+  inventorySetQuantities(input: $input) @idempotent(key: "%s") {
+    userErrors { field message }
+  }
+}"""
+            % uuid.uuid4(),
+            {
+                "input": {
+                    "name": "available",
+                    "reason": "correction",
+                    "quantities": [
+                        {
+                            "inventoryItemId": inventory_item_id,
+                            "locationId": location_id,
+                            "quantity": int(quantity),
+                            "changeFromQuantity": expected,
+                        }
+                    ],
+                }
+            },
+        )
+        payload = data.get("inventorySetQuantities") or {}
         _raise_user_errors(payload)
         return payload
 

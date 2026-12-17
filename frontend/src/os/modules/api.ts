@@ -89,6 +89,8 @@ export interface Alert {
   title: string;
   body: string;
   link: string;
+  /** 'briefing': the daily briefing, shown for longer. */
+  kind?: string;
 }
 
 export interface ConnectDetails {
@@ -112,5 +114,7 @@ export const modulesApi = {
   approve: (id: string) => call<Approval>(`/approvals/${id}/approve`, 'POST'),
   reject: (id: string) => call<Approval>(`/approvals/${id}/reject`, 'POST'),
   briefing: () => call<{ text: string }>('/briefing'),
+  briefingTime: () => call<{ time: string }>('/briefing/schedule'),
+  setBriefingTime: (time: string) => call<{ time: string }>('/briefing/schedule', 'PUT', { time }),
   alerts: (onlyNew: boolean) => call<{ alerts: Alert[] }>(`/alerts?only_new=${onlyNew}`),
 };
