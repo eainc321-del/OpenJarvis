@@ -11,8 +11,6 @@ from fastapi.testclient import TestClient
 
 from openjarvis.core.types import ToolCall
 from openjarvis.modules.approval_tools import TOOL_NAMES as APPROVAL_TOOLS
-from openjarvis.modules.approvals import ApprovalQueue
-from openjarvis.modules.registry import ModuleStore
 from openjarvis.modules.runtime import ModuleRuntime
 from openjarvis.modules.store.service import StoreService
 from openjarvis.modules.store.shopify import (
@@ -22,6 +20,7 @@ from openjarvis.modules.store.shopify import (
     normalise_shop,
 )
 from openjarvis.modules.store.tools import TOOL_NAMES as STORE_TOOLS
+from openjarvis.modules.workspaces import WorkspaceManager
 from openjarvis.personal.routes import router
 from openjarvis.personal.store import PersonalStore
 from openjarvis.tools._stubs import ToolExecutor
@@ -38,20 +37,36 @@ def shop():
 
 
 @pytest.fixture
-def secrets(tmp_path):
+def personal(tmp_path):
     return PersonalStore(tmp_path / "personal.json")
 
 
 @pytest.fixture
-def rt(tmp_path, shop, secrets):
-    modules = ModuleStore(tmp_path / "modules.json")
-    store = StoreService(modules, secrets, client_factory=client_factory(shop))
-    return ModuleRuntime(
-        secrets,
-        modules=modules,
-        approvals=ApprovalQueue(tmp_path / "approvals.json"),
-        store=store,
+def mgr(tmp_path, shop, personal):
+    """A fresh install with one business workspace, the active one."""
+
+    def factory(ws, keys, modules, approvals):
+        store = StoreService(modules, keys, client_factory=client_factory(shop))
+        return ModuleRuntime(
+            keys, modules=modules, approvals=approvals, store=store, workspace=ws
+        )
+
+    m = WorkspaceManager(
+        tmp_path, personal, runtime_factory=factory, use_system_keyring=False
     )
+    m.set_active(m.create("Demo shop").id)
+    return m
+
+
+@pytest.fixture
+def rt(mgr):
+    return mgr.runtime()
+
+
+@pytest.fixture
+def secrets(rt):
+    """The business workspace's own keys."""
+    return rt.store.secrets
 
 
 @pytest.fixture
@@ -60,10 +75,10 @@ def agent():
 
 
 @pytest.fixture
-def api(rt, secrets, agent):
+def api(mgr, personal, agent):
     app = FastAPI()
-    app.state.personal_store = secrets
-    app.state.modules_runtime = rt
+    app.state.personal_store = personal
+    app.state.workspaces = mgr
     app.state.agent = agent
     app.include_router(router)
     return TestClient(app)
@@ -260,8 +275,8 @@ def test_alerts_pop_once(api):
     connect(api)
     first = api.get(f"{P}/alerts?only_new=true").json()["alerts"]
     ids = {a["id"] for a in first}
-    assert "store:late:gid://shopify/Order/1001" in ids
-    assert "store:return:gid://shopify/Order/1006" in ids
+    assert any(i.endswith(":store:late:gid://shopify/Order/1001") for i in ids)
+    assert any(i.endswith(":store:return:gid://shopify/Order/1006") for i in ids)
     assert api.get(f"{P}/alerts?only_new=true").json()["alerts"] == []
     store_alerts = [a for a in first if a.get("kind") != "briefing"]
     assert len(api.get(f"{P}/alerts").json()["alerts"]) == len(store_alerts)
@@ -465,10 +480,10 @@ def talking_agent():
 
 
 @pytest.fixture
-def vapi(rt, secrets, talking_agent):
+def vapi(mgr, personal, talking_agent):
     app = FastAPI()
-    app.state.personal_store = secrets
-    app.state.modules_runtime = rt
+    app.state.personal_store = personal
+    app.state.workspaces = mgr
     app.state.agent = talking_agent
     app.include_router(router)
     return TestClient(app)
@@ -531,11 +546,11 @@ def test_agent_is_wrapped_once(vapi, talking_agent, rt):
 # -- the daily briefing pop-up ---------------------------------------------------
 
 
-def test_daily_briefing_pops_once_after_its_time(api, rt):
+def test_daily_briefing_pops_once_after_its_time(api, mgr):
     from datetime import datetime
 
     now = {"t": datetime(2026, 12, 18, 7, 59)}
-    rt.clock = lambda: now["t"]
+    mgr.clock = lambda: now["t"]
     connect(api)
     assert api.get(f"{P}/briefing/schedule").json() == {"time": "08:00"}
 
@@ -552,10 +567,10 @@ def test_daily_briefing_pops_once_after_its_time(api, rt):
     assert len(daily()) == 1
 
 
-def test_briefing_time_setting(api, rt):
+def test_briefing_time_setting(api, mgr):
     from datetime import datetime
 
-    rt.clock = lambda: datetime(2026, 12, 18, 23, 0)
+    mgr.clock = lambda: datetime(2026, 12, 18, 23, 0)
     connect(api)
     assert api.put(f"{P}/briefing/schedule", json={"time": "25:00"}).status_code == 422
     assert api.put(f"{P}/briefing/schedule", json={"time": ""}).json()["time"] == ""

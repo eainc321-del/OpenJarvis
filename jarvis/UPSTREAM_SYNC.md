@@ -80,3 +80,7 @@ Keep this list current. It is the checklist for every upstream merge.
 | `frontend/index.html`, `frontend/vite.config.ts`, `frontend/src/components/Chat/InputArea.tsx` | User-facing name ALFRED (title, app manifest, message box placeholder) | alfred |
 | `frontend/src/components/Chat/MessageBubble.tsx` | Only `$$…$$` is maths (`singleDollarTextMath: false`), so prices show as written | store |
 | `frontend/src/lib/store.ts` | With no default model set, prefers a Claude model when one is listed (`preferredClaude`) | store |
+| `frontend/src/App.tsx` | Routes `/notifications`, `/integrations`, `/workspaces` | A |
+| `frontend/src/components/ApprovalBell.tsx` | Hidden while no agent tool call waits (the OS shell has its own notifications bell) | A |
+| `pyproject.toml`, `uv.lock` | New `alfred` extra (`keyring` on Windows) | A |
+| `.github/workflows/secret-scan.yml`, `.gitleaks.toml` | New: gitleaks secret scan on every push and pull request | A |

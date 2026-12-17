@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from openjarvis.core.types import ToolResult
-from openjarvis.modules.approvals import ApprovalQueue, register_executor
+from openjarvis.modules.approvals import ApprovalQueue, Editable
 from openjarvis.modules.store.service import StoreService
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
@@ -254,24 +254,28 @@ class StoreProposePrice(_StoreTool):
             p = _one_product(self.service, product)
         except LookupError as exc:
             return str(exc)
-        details = f"{self.money(p['price'])} → {self.money(price)}"
-        if p["cost"] is not None:
-            margin = (price - p["cost"]) / price * 100
-            details += f" (margin {margin:.0f}%, cost {self.money(p['cost'])})"
-            if price <= p["cost"]:
-                details += ". Warning: this is at or below cost"
+        text = price_text(self.money, p["name"], p["price"], price, p["cost"])
         item = self.queue.propose(
             "store",
             KIND_PRICE,
-            f"Change price of {p['name']}",
-            details,
+            text["title"],
+            text["details"],
             {
                 "product_id": p["product_id"],
                 "variant_id": p["variant_id"],
                 "name": p["name"],
                 "price": f"{price:.2f}",
+                "was": p["price"],
+                "cost": p["cost"],
             },
+            reason="You asked for it.",
+            outcome=text["outcome"],
+            risks=text["risks"],
+            cost=text["cost"],
+            reversible=True,
+            undo=text["undo"],
         )
+        details = text["details"]
         return f"Proposed: {item['title']}, {details}. Waiting for approval."
 
 
@@ -314,26 +318,31 @@ class StoreProposeDiscount(_StoreTool):
         if not 1 <= pct <= MAX_DISCOUNT_PERCENT:
             return f"The percentage must be between 1 and {MAX_DISCOUNT_PERCENT}."
         ends_at = None
-        parts = [f"{pct:g}% off everything"]
         if days:
             end = datetime.now(timezone.utc) + timedelta(days=int(days))
             ends_at = end.strftime("%Y-%m-%dT%H:%M:%SZ")
-            parts.append(f"for {int(days)} day{'s' if int(days) != 1 else ''}")
-        if usage_limit:
-            parts.append(f"up to {int(usage_limit)} uses")
-        details = ", ".join(parts)
+        params = {
+            "code": code,
+            "percent": pct,
+            "ends_at": ends_at,
+            "usage_limit": int(usage_limit) if usage_limit else None,
+            "days": int(days) if days else None,
+        }
+        text = discount_text(params)
         item = self.queue.propose(
             "store",
             KIND_DISCOUNT,
-            f"Create discount code {code}",
-            details,
-            {
-                "code": code,
-                "percent": pct,
-                "ends_at": ends_at,
-                "usage_limit": int(usage_limit) if usage_limit else None,
-            },
+            text["title"],
+            text["details"],
+            params,
+            reason="You asked for it.",
+            outcome=text["outcome"],
+            risks="Codes get shared on coupon sites; each use cuts your margin.",
+            cost=text["cost"],
+            reversible=True,
+            undo="Delete or end the code in Shopify; orders already made keep it.",
         )
+        details = text["details"]
         return f"Proposed: {item['title']} ({details}). Waiting for approval."
 
 
@@ -381,20 +390,31 @@ class StoreProposeStock(_StoreTool):
             levels = picked
         lv = levels[0]
         where = f" at {lv['location']}" if len(info["levels"]) > 1 else ""
-        details = f"{lv['available']} → {qty} available{where}"
+        params = {
+            "inventory_item_id": info["inventory_item_id"],
+            "location_id": lv["location_id"],
+            "name": p["name"],
+            "quantity": qty,
+            "expected": lv["available"],
+            "where": where,
+        }
+        text = stock_text(params)
         item = self.queue.propose(
             "store",
             KIND_STOCK,
-            f"Set stock of {p['name']}",
-            details,
-            {
-                "inventory_item_id": info["inventory_item_id"],
-                "location_id": lv["location_id"],
-                "name": p["name"],
-                "quantity": qty,
-                "expected": lv["available"],
-            },
+            text["title"],
+            text["details"],
+            params,
+            reason="You asked for it.",
+            outcome=text["outcome"],
+            risks=(
+                "Too high and you sell what you don't have; too low and sales stop."
+            ),
+            cost="None.",
+            reversible=True,
+            undo=text["undo"],
         )
+        details = text["details"]
         return f"Proposed: {item['title']}, {details}. Waiting for approval."
 
 
@@ -426,24 +446,103 @@ class StoreProposeFulfillment(_StoreTool):
             return f"Order {o['name']} is already shipped."
         tracking_number = str(tracking_number or "").strip()
         carrier = str(carrier or "").strip()
-        details = (
-            f"Tracking {tracking_number}" + (f" ({carrier})" if carrier else "")
-            if tracking_number
-            else "No tracking number"
-        )
+        params = {
+            "order_id": o["id"],
+            "name": o["name"],
+            "tracking_number": tracking_number,
+            "carrier": carrier,
+        }
+        text = fulfil_text(params)
         item = self.queue.propose(
             "store",
             KIND_FULFILL,
-            f"Mark order {o['name']} as shipped",
-            details + ". The customer is emailed.",
-            {
-                "order_id": o["id"],
-                "name": o["name"],
-                "tracking_number": tracking_number,
-                "carrier": carrier,
-            },
+            text["title"],
+            text["details"],
+            params,
+            reason="You said it has shipped.",
+            outcome="The order is marked shipped and the customer gets "
+            "Shopify's shipping email with the tracking number.",
+            risks="A wrong tracking number confuses the customer; check it.",
+            cost="None.",
+            reversible=False,
+            undo="The email can't be unsent; Shopify can cancel the fulfilment.",
         )
+        details = text["details"]
         return f"Proposed: {item['title']}, {details}. Waiting for approval."
+
+
+# -- wording of proposals (also rebuilt after the owner edits one) ------------
+
+
+def price_text(money, name, was, price, cost) -> dict:
+    price = float(price)
+    details = money(price)
+    if was is not None:
+        details = f"{money(float(was))} → {details}"
+    below = cost is not None and price <= float(cost)
+    if cost is not None:
+        margin = (price - float(cost)) / price * 100
+        details += f" (margin {margin:.0f}%, cost {money(float(cost))})"
+        if below:
+            details += ". Warning: this is at or below cost"
+    return {
+        "title": f"Change price of {name}",
+        "details": details,
+        "outcome": f"Customers see {money(price)} on the store straight away.",
+        "risks": (
+            "At or below cost: every sale loses money."
+            if below
+            else "A higher price can lower sales; a lower one cuts margin."
+        ),
+        "cost": "None to change it.",
+        "undo": f"Set it back to {money(float(was))}." if was is not None else "",
+    }
+
+
+def _clean_code(code) -> str:
+    """Discount codes as Shopify takes them: letters, digits, - and _."""
+    return "".join(ch for ch in str(code).upper() if ch.isalnum() or ch in "-_")
+
+
+def discount_text(params: dict) -> dict:
+    pct = float(params["percent"])
+    parts = [f"{pct:g}% off everything"]
+    days = params.get("days")
+    if days:
+        parts.append(f"for {int(days)} day{'s' if int(days) != 1 else ''}")
+    if params.get("usage_limit"):
+        parts.append(f"up to {int(params['usage_limit'])} uses")
+    return {
+        "title": f"Create discount code {params['code']}",
+        "details": ", ".join(parts),
+        "outcome": f"Anyone with the code gets {pct:g}% off at checkout.",
+        "cost": f"{pct:g}% of the price of every order that uses it.",
+    }
+
+
+def stock_text(params: dict) -> dict:
+    where = params.get("where") or ""
+    qty, was = params["quantity"], params.get("expected")
+    return {
+        "title": f"Set stock of {params['name']}",
+        "details": f"{was} → {qty} available{where}",
+        "outcome": f"The store shows {qty} available{where}.",
+        "undo": f"Set it back to {was}.",
+    }
+
+
+def fulfil_text(params: dict) -> dict:
+    tracking = str(params.get("tracking_number") or "").strip()
+    carrier = str(params.get("carrier") or "").strip()
+    details = (
+        f"Tracking {tracking}" + (f" ({carrier})" if carrier else "")
+        if tracking
+        else "No tracking number"
+    )
+    return {
+        "title": f"Mark order {params['name']} as shipped",
+        "details": details + ". The customer is emailed.",
+    }
 
 
 TOOL_CLASSES = (
@@ -467,8 +566,10 @@ def store_tools(service: StoreService, queue: ApprovalQueue) -> list[BaseTool]:
 # -- what runs once approved ---------------------------------------------------
 
 
-def register_store_executors(get_service: Callable[[], StoreService]) -> None:
-    """Hook the store's approval kinds up to the live service."""
+def register_store_executors(
+    queue: ApprovalQueue, get_service: Callable[[], StoreService]
+) -> None:
+    """Hook the store's approval kinds up to the live service, on one inbox."""
 
     def set_price(params: dict) -> str:
         svc = get_service()
@@ -480,6 +581,11 @@ def register_store_executors(get_service: Callable[[], StoreService]) -> None:
 
     def discount(params: dict) -> str:
         svc = get_service()
+        # The owner may have edited the code: keep it to what Shopify accepts.
+        code = _clean_code(params["code"])
+        if not code:
+            raise ValueError("The code needs letters or numbers.")
+        params = {**params, "code": code}
         svc.client().create_discount_code(
             params["code"],
             float(params["percent"]),
@@ -517,7 +623,43 @@ def register_store_executors(get_service: Callable[[], StoreService]) -> None:
         svc.forget()
         return f"{params['name']} now has {params['quantity']} available."
 
-    register_executor(KIND_PRICE, set_price)
-    register_executor(KIND_DISCOUNT, discount)
-    register_executor(KIND_FULFILL, fulfill)
-    register_executor(KIND_STOCK, set_stock)
+    def describe_price(params: dict) -> dict:
+        if "was" not in params:  # proposed before this was recorded
+            return {"details": f"New price {params['price']}"}
+        money = get_service().money
+        return price_text(
+            money, params["name"], params["was"], params["price"], params.get("cost")
+        )
+
+    queue.register(
+        KIND_PRICE,
+        set_price,
+        (Editable("price", "New price", "money", minimum=0.01, maximum=1_000_000),),
+        describe_price,
+    )
+    queue.register(
+        KIND_DISCOUNT,
+        discount,
+        (
+            Editable("code", "Code", "text", max_length=40),
+            Editable(
+                "percent", "Percent off", "number", 1, float(MAX_DISCOUNT_PERCENT)
+            ),
+        ),
+        lambda params: discount_text({**params, "code": _clean_code(params["code"])}),
+    )
+    queue.register(
+        KIND_FULFILL,
+        fulfill,
+        (
+            Editable("tracking_number", "Tracking number", "text", max_length=60),
+            Editable("carrier", "Carrier", "text", max_length=60),
+        ),
+        fulfil_text,
+    )
+    queue.register(
+        KIND_STOCK,
+        set_stock,
+        (Editable("quantity", "Available", "integer", 0, 1_000_000),),
+        stock_text,
+    )

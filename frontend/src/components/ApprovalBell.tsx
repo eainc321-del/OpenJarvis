@@ -74,6 +74,10 @@ export function ApprovalBell() {
 
   const count = approvals.length;
 
+  // jarvis-os: the shell has its own notifications bell; show this one only
+  // while an agent's tool call actually waits for approval.
+  if (count === 0 && !open) return null;
+
   return (
     <div ref={containerRef} className="fixed top-2 right-12 z-40">
       {/* Bell trigger */}

@@ -11,11 +11,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openjarvis.core.types import ToolCall
-from openjarvis.modules.approvals import ApprovalQueue
 from openjarvis.modules.markets.service import MarketsService, usd
 from openjarvis.modules.markets.tools import TOOL_NAMES as MARKETS_TOOLS
-from openjarvis.modules.registry import ModuleStore
 from openjarvis.modules.runtime import ModuleRuntime
+from openjarvis.modules.workspaces import WorkspaceManager
 from openjarvis.personal.routes import router
 from openjarvis.personal.store import PersonalStore
 from openjarvis.tools._stubs import ToolExecutor
@@ -31,30 +30,47 @@ def fake():
 
 
 @pytest.fixture
-def secrets(tmp_path):
+def personal(tmp_path):
     return PersonalStore(tmp_path / "personal.json")
 
 
 @pytest.fixture
-def markets(tmp_path, fake, secrets):
-    return MarketsService(
-        ModuleStore(tmp_path / "modules.json"),
-        secrets,
-        crypto_factory=fake.crypto_factory(),
-        stocks_factory=fake.stocks_factory(),
+def mgr(tmp_path, fake, personal):
+    """A fresh install: the Personal workspace is active."""
+
+    def factory(ws, keys, modules, approvals):
+        markets = MarketsService(
+            modules,
+            keys,
+            crypto_factory=fake.crypto_factory(),
+            stocks_factory=fake.stocks_factory(),
+            clock=lambda: NOW,
+        )
+        return ModuleRuntime(
+            keys, modules=modules, approvals=approvals, markets=markets, workspace=ws
+        )
+
+    return WorkspaceManager(
+        tmp_path,
+        personal,
+        runtime_factory=factory,
         clock=lambda: NOW,
+        use_system_keyring=False,
     )
 
 
 @pytest.fixture
-def rt(tmp_path, markets, secrets):
-    return ModuleRuntime(
-        secrets,
-        modules=markets.modules,
-        approvals=ApprovalQueue(tmp_path / "approvals.json"),
-        markets=markets,
-        clock=lambda: NOW,
-    )
+def rt(mgr):
+    return mgr.runtime()
+
+
+@pytest.fixture
+def markets(rt):
+    return rt.markets
+
+
+def _ours(alerts):
+    return [a for a in alerts if ":markets:" in a["id"]]
 
 
 @pytest.fixture
@@ -63,10 +79,10 @@ def agent():
 
 
 @pytest.fixture
-def api(rt, secrets, agent):
+def api(mgr, personal, agent):
     app = FastAPI()
-    app.state.personal_store = secrets
-    app.state.modules_runtime = rt
+    app.state.personal_store = personal
+    app.state.workspaces = mgr
     app.state.agent = agent
     app.include_router(router)
     return TestClient(app)
@@ -224,7 +240,7 @@ def test_stock_research(api):
 # -- alerts --------------------------------------------------------------------
 
 
-def test_price_rules_and_move_alerts(api, rt):
+def test_price_rules_and_move_alerts(api, mgr):
     turn_on(api)
     r = api.post(
         f"{P}/markets/rules",
@@ -235,14 +251,14 @@ def test_price_rules_and_move_alerts(api, rt):
         f"{P}/markets/rules",
         json={"symbol": "SOL", "direction": "below", "price": 10},
     )
-    alerts = [a for a in rt.alerts() if a["id"].startswith("markets:")]
+    alerts = _ours(mgr.alerts())
     titles = sorted(a["title"] for a in alerts)
     # BTC crossed its line; SOL moved 6.2% (over the 5% default) but is above $10.
     assert titles == ["Bitcoin is above $40,000.00", "Solana is down 6.2% today"]
     # Each pops once.
-    first = rt.alerts(only_new=True)
+    first = mgr.alerts(only_new=True)
     assert {a["id"] for a in first} >= {a["id"] for a in alerts}
-    assert not [a for a in rt.alerts(only_new=True) if a["id"].startswith("markets:")]
+    assert not _ours(mgr.alerts(only_new=True))
     # Same direction replaces the old line; removing works.
     api.post(
         f"{P}/markets/rules",
@@ -255,15 +271,15 @@ def test_price_rules_and_move_alerts(api, rt):
     assert api.delete(f"{P}/markets/rules/nope").status_code == 404
     # A higher move threshold quiets SOL.
     api.put(f"{P}/markets/settings", json={"move_alert": 10})
-    assert not [a for a in rt.alerts() if a["id"].startswith("markets:")]
+    assert not _ours(mgr.alerts())
     assert api.put(f"{P}/markets/settings", json={"move_alert": 99}).status_code == 422
 
 
-def test_alerts_only_when_on(api, rt, markets):
+def test_alerts_only_when_on(api, mgr, markets):
     markets.add("SOL")
-    assert not [a for a in rt.alerts() if a["id"].startswith("markets:")]
+    assert not _ours(mgr.alerts())
     turn_on(api)
-    assert [a for a in rt.alerts() if a["id"].startswith("markets:")]
+    assert _ours(mgr.alerts())
 
 
 # -- the briefing --------------------------------------------------------------
@@ -281,11 +297,11 @@ def test_briefing_names_the_biggest_movers(api, rt, markets):
     )
 
 
-def test_daily_briefing_pops_with_markets_alone(api, rt, markets):
+def test_daily_briefing_pops_with_markets_alone(api, mgr, markets):
     turn_on(api)
     markets.add("BTC")
-    (daily,) = [a for a in rt.alerts(only_new=True) if a.get("kind") == "briefing"]
-    assert daily["link"] == "/markets"
+    (daily,) = [a for a in mgr.alerts(only_new=True) if a.get("kind") == "briefing"]
+    assert daily["link"] == "/"
     assert "Bitcoin is up" in daily["body"]
 
 

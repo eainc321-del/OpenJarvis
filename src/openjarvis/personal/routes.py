@@ -84,9 +84,9 @@ def get_system_prompt(
     """The personality, as instructions for the model."""
     prompt = system_prompt(store.get_settings(), voice=voice)
     try:
-        from openjarvis.modules.runtime import get_runtime
+        from openjarvis.modules.runtime import get_manager
 
-        note = get_runtime(request.app).prompt_note()
+        note = get_manager(request.app).prompt_note()
     except Exception:  # noqa: BLE001 - modules are optional
         note = ""
     return {"prompt": prompt + ("\n" + note if note else "")}

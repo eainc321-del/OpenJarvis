@@ -1,0 +1,456 @@
+"""Which outside services ALFRED uses, and how each one is doing.
+
+Statuses are honest: a light is green only after a real call to the service
+worked. Every call to CoinGecko, Finnhub and Shopify reports here, so the
+page shows the last real result and when it happened. Nothing is checked
+while ALFRED is closed.
+
+Statuses:
+- connected:        the last real call worked
+- configured:       set up, not called yet since ALFRED started
+- limited:          the service said "too many requests" last time
+- auth_required:    the service refused the key
+- disconnected:     the service couldn't be reached, or the module is off
+- error:            the service answered with another error
+- config_required:  needs a key or a connection first
+- planned:          not built yet (the phase is named)
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+import time
+from dataclasses import asdict, dataclass, field
+from typing import Callable, Optional
+
+CONNECTED = "connected"
+CONFIGURED = "configured"
+LIMITED = "limited"
+AUTH_REQUIRED = "auth_required"
+DISCONNECTED = "disconnected"
+ERROR = "error"
+CONFIG_REQUIRED = "config_required"
+PLANNED = "planned"
+
+MONITORING = (
+    "Checked while ALFRED runs on this PC. Nothing is checked while it's closed."
+)
+
+
+# -- what each service can do ---------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Capability:
+    id: str
+    name: str
+    category: str
+    scope: str  # personal | business | any
+    reads: str
+    writes: str
+    auth: str
+    cost: str
+    notes: str = ""
+    phase: str = ""  # set when not built yet
+    docs: str = ""
+
+    def record(self) -> dict:
+        return asdict(self)
+
+
+CATALOGUE: tuple[Capability, ...] = (
+    Capability(
+        "shopify",
+        "Shopify",
+        "E-commerce",
+        "business",
+        reads="Orders, products, stock, returns",
+        writes="Prices, stock, discounts, fulfilment (each one waits for your yes)",
+        auth="App from the store's Dev Dashboard (client ID and secret)",
+        cost="Free",
+        notes="One store per business workspace.",
+    ),
+    Capability(
+        "coingecko",
+        "CoinGecko",
+        "Markets",
+        "personal",
+        reads="Crypto prices, history, coin facts",
+        writes="None",
+        auth="None needed",
+        cost="Free (a few calls a minute)",
+        notes="Research only. When it's busy, the last good price is shown.",
+    ),
+    Capability(
+        "finnhub",
+        "Finnhub",
+        "Markets",
+        "personal",
+        reads="Stock quotes, company facts, analyst views, earnings dates, news",
+        writes="None",
+        auth="Free key from finnhub.io",
+        cost="Free (about 60 calls a minute)",
+        notes="Research only.",
+    ),
+    Capability(
+        "anthropic",
+        "Claude (Anthropic)",
+        "AI models",
+        "any",
+        reads="Your messages, to answer them",
+        writes="None",
+        auth="API key",
+        cost="Pay per use",
+        notes="ALFRED's default thinking model.",
+    ),
+    Capability(
+        "elevenlabs",
+        "ElevenLabs",
+        "Voice",
+        "any",
+        reads="Text ALFRED speaks; your speech when you talk",
+        writes="None",
+        auth="API key",
+        cost="Free tier, then monthly plans",
+        notes="Without a key ALFRED uses the free built-in voice.",
+    ),
+    Capability(
+        "librelinkup",
+        "FreeStyle Libre (LibreLinkUp)",
+        "Health",
+        "personal",
+        reads="Latest glucose, trend, about 12 hours of history",
+        writes="None (read-only by design)",
+        auth="LibreLinkUp follower login",
+        cost="Free",
+        notes="Unofficial: Abbott can change or block it. Not a medical device.",
+        phase="C",
+    ),
+    Capability(
+        "nightscout",
+        "Nightscout",
+        "Health",
+        "personal",
+        reads="Glucose history",
+        writes="None",
+        auth="API secret",
+        cost="Hosting about $0–12 a month",
+        phase="C",
+    ),
+    Capability(
+        "gmail",
+        "Gmail",
+        "Communications",
+        "any",
+        reads="Mail and labels",
+        writes="Drafts (sending waits for your yes)",
+        auth="Google sign-in",
+        cost="Free",
+        phase="D",
+    ),
+    Capability(
+        "google_calendar",
+        "Google Calendar",
+        "Communications",
+        "any",
+        reads="Events",
+        writes="Events (each one waits for your yes)",
+        auth="Google sign-in",
+        cost="Free",
+        phase="D",
+    ),
+    Capability(
+        "meta_ads",
+        "Meta and TikTok ad spend",
+        "E-commerce",
+        "business",
+        reads="Spend and return on ad spend",
+        writes="None",
+        auth="Sign-in plus the platform's app review",
+        cost="Free",
+        notes="Meta's app review can take weeks.",
+        phase="D",
+    ),
+    Capability(
+        "market_candles",
+        "Price history and indicators",
+        "Markets",
+        "personal",
+        reads="Price candles for charts, RSI, MACD",
+        writes="None",
+        auth="Key (Twelve Data, Alpha Vantage, Polygon or FMP)",
+        cost="Free tiers are small; usable plans about $30–80 a month",
+        notes="Paid plan needs your approval first.",
+        phase="E",
+    ),
+    Capability(
+        "whatsapp_export",
+        "WhatsApp chat export",
+        "WhatsApp",
+        "any",
+        reads="Chats you export from the WhatsApp app",
+        writes="None",
+        auth="None (you choose the chats)",
+        cost="Free",
+        phase="F",
+    ),
+    Capability(
+        "whatsapp_business",
+        "WhatsApp Business Cloud API",
+        "WhatsApp",
+        "business",
+        reads="New messages to a business number",
+        writes="Replies (each one waits for your yes)",
+        auth="Meta business verification",
+        cost="Per-conversation fees",
+        notes="Doesn't give personal chat history.",
+        phase="F",
+    ),
+    Capability(
+        "youtube",
+        "YouTube",
+        "Content",
+        "any",
+        reads="Search, video stats, trending",
+        writes="Uploads to your own channel (waits for your yes)",
+        auth="Key or Google sign-in",
+        cost="Free quota",
+        phase="F",
+    ),
+    Capability(
+        "instagram_tiktok",
+        "Instagram and TikTok",
+        "Content",
+        "any",
+        reads="Your own posts and their stats",
+        writes="Posts to your own accounts (each one waits for your yes)",
+        auth="Sign-in plus the platform's app review",
+        cost="Free",
+        notes="Neither lets businesses read the public feed.",
+        phase="F",
+    ),
+)
+
+BY_ID = {c.id: c for c in CATALOGUE}
+
+
+# -- what really happened -------------------------------------------------------
+
+
+@dataclass
+class Health:
+    status: str
+    message: str
+    at: float
+    last_ok: Optional[float] = None
+    calls: int = 0
+    failures: int = 0
+    extra: dict = field(default_factory=dict)
+
+
+def classify(message: str) -> str:
+    text = message.lower()
+    if "too many requests" in text or "rate limit" in text:
+        return LIMITED
+    if (
+        "key" in text
+        and any(w in text for w in ("accept", "refused", "invalid"))
+        or "client id and secret" in text
+        or "missing some access" in text
+    ):
+        return AUTH_REQUIRED
+    if "couldn't reach" in text or "timed out" in text:
+        return DISCONNECTED
+    return ERROR
+
+
+class HealthBook:
+    """The last real result of each service, since ALFRED started."""
+
+    def __init__(self, clock: Callable[[], float] = time.time) -> None:
+        self.clock = clock
+        self._lock = threading.Lock()
+        self._book: dict[str, Health] = {}
+
+    def ok(self, key: str) -> None:
+        with self._lock:
+            now = self.clock()
+            h = self._book.get(key)
+            if h is None:
+                h = self._book[key] = Health(CONNECTED, "", now)
+            h.status, h.message, h.at, h.last_ok = CONNECTED, "", now, now
+            h.calls += 1
+
+    def failed(self, key: str, message: str) -> None:
+        with self._lock:
+            now = self.clock()
+            h = self._book.get(key)
+            if h is None:
+                h = self._book[key] = Health(ERROR, "", now)
+            h.status, h.message, h.at = classify(message), message, now
+            h.calls += 1
+            h.failures += 1
+
+    def get(self, key: str) -> Optional[Health]:
+        with self._lock:
+            h = self._book.get(key)
+            return None if h is None else Health(**asdict(h))
+
+    def clear(self) -> None:
+        with self._lock:
+            self._book.clear()
+
+
+HEALTH = HealthBook()
+
+
+def shopify_key(shop: str) -> str:
+    return f"shopify:{shop.lower()}"
+
+
+# -- the page -------------------------------------------------------------------
+
+
+def _cloud_keys() -> dict:
+    try:
+        from openjarvis.server.cloud_router import _load_keys
+
+        return _load_keys()
+    except Exception:  # noqa: BLE001 - only used for a status light
+        return {}
+
+
+def _elevenlabs_configured(personal_store) -> bool:
+    if os.environ.get("ELEVENLABS_API_KEY"):
+        return True
+    try:
+        from openjarvis.personal.voice import ELEVENLABS_KEY
+
+        return bool(personal_store and personal_store.get_secret(ELEVENLABS_KEY))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _from_health(key: str, configured_msg: str) -> dict:
+    h = HEALTH.get(key)
+    if h is None:
+        return {"status": CONFIGURED, "message": configured_msg}
+    out = {
+        "status": h.status,
+        "message": h.message,
+        "checked_at": h.at,
+        "last_ok": h.last_ok,
+        "calls": h.calls,
+        "failures": h.failures,
+    }
+    return out
+
+
+def status_for(cap: Capability, rt, personal_store=None) -> dict:
+    """The light for one service, as seen from the workspace ``rt``."""
+    if cap.phase:
+        return {
+            "status": PLANNED,
+            "message": f"Planned for phase {cap.phase}. Not built yet.",
+        }
+    kind = getattr(rt, "kind", "personal")
+    if cap.scope not in ("any", kind):
+        where = "a Personal" if cap.scope == "personal" else "a business"
+        return {
+            "status": DISCONNECTED,
+            "message": f"Used in {where} workspace.",
+            "other_workspace": True,
+            "off": True,
+        }
+    if cap.id == "shopify":
+        if not rt.on("store"):
+            return {
+                "status": DISCONNECTED,
+                "message": "The Store module is off.",
+                "off": True,
+            }
+        if not rt.store.connected():
+            return {
+                "status": CONFIG_REQUIRED,
+                "message": "Connect the store on the Store page.",
+            }
+        shop = rt.store.credentials().shop
+        out = _from_health(shopify_key(shop), "Connected; not checked yet.")
+        out["account"] = shop
+        return out
+    if cap.id in ("coingecko", "finnhub"):
+        if not rt.on("markets"):
+            return {
+                "status": DISCONNECTED,
+                "message": "The Markets module is off.",
+                "off": True,
+            }
+        if cap.id == "finnhub" and not rt.markets.has_stock_key():
+            return {
+                "status": CONFIG_REQUIRED,
+                "message": "Add a free Finnhub key on the Markets page to see stocks.",
+            }
+        return _from_health(cap.id, "Ready; not called yet.")
+    if cap.id == "anthropic":
+        if _cloud_keys().get("ANTHROPIC_API_KEY"):
+            return {
+                "status": CONFIGURED,
+                "message": "Key is set. Usage shows in your Anthropic account.",
+            }
+        return {
+            "status": CONFIG_REQUIRED,
+            "message": "Add a Claude key in Settings to use Claude.",
+        }
+    if cap.id == "elevenlabs":
+        if _elevenlabs_configured(personal_store):
+            return {"status": CONFIGURED, "message": "Key is set."}
+        return {
+            "status": CONFIG_REQUIRED,
+            "message": (
+                "Optional. Add a key on the Assistant page for the Butler voice."
+            ),
+        }
+    return {"status": CONFIG_REQUIRED, "message": ""}
+
+
+def listing(rt, personal_store=None) -> list[dict]:
+    return [
+        {**cap.record(), **status_for(cap, rt, personal_store)} for cap in CATALOGUE
+    ]
+
+
+def check(cap_id: str, rt, personal_store=None) -> dict:
+    """Make one real, read-only call now and report what happened."""
+    cap = BY_ID.get(cap_id)
+    if cap is None:
+        raise KeyError(cap_id)
+    before = status_for(cap, rt, personal_store)
+    if before["status"] in (PLANNED, CONFIG_REQUIRED):
+        return {**cap.record(), **before}
+    if before.get("off"):
+        return {**cap.record(), **before}
+    key, call = _probe(cap.id, rt)
+    if call is not None:
+        try:
+            call()
+        except Exception as exc:  # noqa: BLE001 - reported on the page
+            HEALTH.failed(key, str(exc))
+        else:
+            HEALTH.ok(key)
+    return {**cap.record(), **status_for(cap, rt, personal_store)}
+
+
+def _probe(cap_id: str, rt):
+    if cap_id == "shopify":
+        return shopify_key(
+            rt.store.credentials().shop
+        ), lambda: rt.store.client().shop()
+    if cap_id == "coingecko":
+        return "coingecko", lambda: rt.markets.crypto_factory().search("bitcoin")
+    if cap_id == "finnhub":
+        from openjarvis.modules.markets.service import SECRET_FINNHUB
+
+        key = rt.markets.secrets.get_secret(SECRET_FINNHUB)
+        return "finnhub", lambda: rt.markets.stocks_factory(key).quote("AAPL")
+    return cap_id, None

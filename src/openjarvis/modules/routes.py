@@ -14,8 +14,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from openjarvis.modules.approvals import ApprovalError
 from openjarvis.modules.markets.sources import MarketDataError
 from openjarvis.modules.registry import module_info
-from openjarvis.modules.runtime import ModuleRuntime, get_runtime
+from openjarvis.modules.runtime import ModuleRuntime, get_manager, get_runtime
 from openjarvis.modules.store.shopify import SCOPES, ShopifyError
+from openjarvis.modules.workspaces import WorkspaceManager
 
 router = APIRouter(tags=["personal"])
 
@@ -24,8 +25,12 @@ def runtime(request: Request) -> ModuleRuntime:
     return get_runtime(request.app)
 
 
+def manager(request: Request) -> WorkspaceManager:
+    return get_manager(request.app)
+
+
 def _resync(request: Request, rt: ModuleRuntime) -> None:
-    rt.sync_agent(getattr(request.app.state, "agent", None))
+    get_manager(request.app).sync_agent(getattr(request.app.state, "agent", None))
 
 
 def _shop_call(fn):
@@ -40,12 +45,13 @@ def _shop_call(fn):
         ) from exc
 
 
-# -- modules -------------------------------------------------------------------
+# -- modules -----------------------------------------------------------------
 
 
 @router.get("/modules")
 def list_modules(rt: ModuleRuntime = Depends(runtime)) -> dict[str, Any]:
-    items = rt.modules.listing()
+    """The modules that fit the active workspace."""
+    items = rt.modules.listing(rt.kind)
     for m in items:
         if m["id"] == "store":
             m["connected"] = rt.store.connected()
@@ -69,12 +75,19 @@ def toggle_module(
         raise HTTPException(status_code=404, detail="No such module.")
     if body.enabled and not info.available:
         raise HTTPException(status_code=409, detail=f"{info.name} is coming soon.")
+    if not info.fits(rt.kind):
+        where = (
+            "Personal workspace" if info.scope == "personal" else "business workspace"
+        )
+        raise HTTPException(
+            status_code=409, detail=f"{info.name} belongs in a {where}."
+        )
     rt.modules.update(module_id, enabled=body.enabled)
     _resync(request, rt)
     return list_modules(rt)
 
 
-# -- store: connection ---------------------------------------------------------
+# -- store: connection -------------------------------------------------------
 
 
 @router.get("/store/status")
@@ -141,7 +154,7 @@ def store_settings(
     return store_status(rt)
 
 
-# -- store: figures ------------------------------------------------------------
+# -- store: figures ----------------------------------------------------------
 
 
 def _need_store(rt: ModuleRuntime) -> None:
@@ -185,36 +198,196 @@ def store_refresh(rt: ModuleRuntime = Depends(runtime)) -> dict[str, bool]:
     return {"ok": True}
 
 
-# -- approvals -----------------------------------------------------------------
+# -- approvals (every workspace's, in one place) -----------------------------
 
 
 @router.get("/approvals")
 def list_approvals(
-    status: Optional[str] = None, rt: ModuleRuntime = Depends(runtime)
+    status: Optional[str] = None, mgr: WorkspaceManager = Depends(manager)
 ) -> dict[str, Any]:
-    return {
-        "items": rt.approvals.list(status),
-        "pending": rt.approvals.pending_count(),
-    }
+    return {"items": mgr.approvals(status), "pending": mgr.pending_count()}
+
+
+def _decide(mgr: WorkspaceManager, item_id: str, fn):
+    try:
+        return fn(mgr.queue_for(item_id))
+    except ApprovalError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.post("/approvals/{item_id}/approve")
-def approve(item_id: str, rt: ModuleRuntime = Depends(runtime)) -> dict[str, Any]:
-    try:
-        return rt.approvals.approve(item_id)
-    except ApprovalError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+def approve(item_id: str, mgr: WorkspaceManager = Depends(manager)) -> dict:
+    return _decide(mgr, item_id, lambda q: q.approve(item_id))
 
 
 @router.post("/approvals/{item_id}/reject")
-def reject(item_id: str, rt: ModuleRuntime = Depends(runtime)) -> dict[str, Any]:
+def reject(item_id: str, mgr: WorkspaceManager = Depends(manager)) -> dict:
+    return _decide(mgr, item_id, lambda q: q.reject(item_id))
+
+
+class ModifyBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    changes: dict[str, Any] = Field(max_length=10)
+
+
+@router.post("/approvals/{item_id}/modify")
+def modify(
+    item_id: str, body: ModifyBody, mgr: WorkspaceManager = Depends(manager)
+) -> dict:
+    return _decide(mgr, item_id, lambda q: q.modify(item_id, body.changes))
+
+
+class PostponeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # Unix time (seconds) when it should come back to the inbox.
+    until: float
+
+
+@router.post("/approvals/{item_id}/postpone")
+def postpone(
+    item_id: str, body: PostponeBody, mgr: WorkspaceManager = Depends(manager)
+) -> dict:
+    return _decide(mgr, item_id, lambda q: q.postpone(item_id, body.until))
+
+
+# -- workspaces --------------------------------------------------------------
+
+
+@router.get("/workspaces")
+def list_workspaces(mgr: WorkspaceManager = Depends(manager)) -> dict[str, Any]:
+    return {
+        "workspaces": [mgr.describe(w) for w in mgr.list()],
+        "active": mgr.active().id,
+    }
+
+
+class NewWorkspaceBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=40)
+
+
+@router.post("/workspaces")
+def create_workspace(
+    body: NewWorkspaceBody, mgr: WorkspaceManager = Depends(manager)
+) -> dict[str, Any]:
     try:
-        return rt.approvals.reject(item_id)
-    except ApprovalError as exc:
+        ws = mgr.create(body.name)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"created": mgr.describe(ws), **list_workspaces(mgr)}
+
+
+class RenameBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=40)
+
+
+@router.put("/workspaces/{ws_id}")
+def rename_workspace(
+    ws_id: str, body: RenameBody, mgr: WorkspaceManager = Depends(manager)
+) -> dict[str, Any]:
+    try:
+        mgr.rename(ws_id, body.name)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="No such workspace.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return list_workspaces(mgr)
+
+
+@router.delete("/workspaces/{ws_id}")
+def delete_workspace(
+    ws_id: str, request: Request, mgr: WorkspaceManager = Depends(manager)
+) -> dict[str, Any]:
+    try:
+        mgr.delete(ws_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="No such workspace.") from exc
+    except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    mgr.sync_agent(getattr(request.app.state, "agent", None))
+    return list_workspaces(mgr)
 
 
-# -- markets ---------------------------------------------------------------------
+class ActiveBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str
+
+
+@router.put("/workspaces-active")
+def set_active_workspace(
+    body: ActiveBody, request: Request, mgr: WorkspaceManager = Depends(manager)
+) -> dict[str, Any]:
+    try:
+        mgr.set_active(body.id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="No such workspace.") from exc
+    mgr.sync_agent(getattr(request.app.state, "agent", None))
+    return list_workspaces(mgr)
+
+
+# -- notifications -----------------------------------------------------------
+
+
+@router.get("/notifications")
+def list_notifications(
+    limit: int = 100, mgr: WorkspaceManager = Depends(manager)
+) -> dict[str, Any]:
+    n = mgr.notifications
+    return {
+        "items": n.list(limit=max(1, min(limit, 300))),
+        "unread": n.unread(),
+        "quiet_now": n.in_quiet_hours(),
+    }
+
+
+class ReadBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ids: Optional[list[str]] = None  # None: all
+
+
+@router.post("/notifications/read")
+def read_notifications(
+    body: ReadBody, mgr: WorkspaceManager = Depends(manager)
+) -> dict[str, Any]:
+    mgr.notifications.mark_read(body.ids)
+    return {"unread": mgr.notifications.unread()}
+
+
+@router.get("/notifications/settings")
+def notification_settings(mgr: WorkspaceManager = Depends(manager)) -> dict:
+    return mgr.notifications.settings()
+
+
+class QuietBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
+    start: str = Field(max_length=5)
+    end: str = Field(max_length=5)
+
+
+class NotifySettingsBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    quiet: Optional[QuietBody] = None
+    daily_cap: Optional[int] = None
+    categories: Optional[dict[str, str]] = None
+
+
+@router.put("/notifications/settings")
+def update_notification_settings(
+    body: NotifySettingsBody, mgr: WorkspaceManager = Depends(manager)
+) -> dict:
+    try:
+        return mgr.notifications.update_settings(
+            quiet=body.quiet.model_dump() if body.quiet else None,
+            daily_cap=body.daily_cap,
+            categories=body.categories,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+# -- markets -----------------------------------------------------------------
 
 
 def _market_call(fn):
@@ -317,13 +490,13 @@ def markets_settings(
     return markets_status(rt)
 
 
-# -- briefing and alerts ---------------------------------------------------------
+# -- briefing and alerts (every workspace) -----------------------------------
 
 
 @router.get("/briefing")
-def briefing(rt: ModuleRuntime = Depends(runtime)) -> dict[str, str]:
+def briefing(mgr: WorkspaceManager = Depends(manager)) -> dict[str, str]:
     """A few sentences for after the greeting. Empty when nothing is on."""
-    return {"text": rt.briefing()}
+    return {"text": mgr.briefing()}
 
 
 class BriefingBody(BaseModel):
@@ -333,22 +506,50 @@ class BriefingBody(BaseModel):
 
 
 @router.get("/briefing/schedule")
-def briefing_schedule(rt: ModuleRuntime = Depends(runtime)) -> dict[str, str]:
-    return {"time": rt.briefing_time()}
+def briefing_schedule(mgr: WorkspaceManager = Depends(manager)) -> dict[str, str]:
+    return {"time": mgr.briefing_time()}
 
 
 @router.put("/briefing/schedule")
 def set_briefing_schedule(
-    body: BriefingBody, rt: ModuleRuntime = Depends(runtime)
+    body: BriefingBody, mgr: WorkspaceManager = Depends(manager)
 ) -> dict[str, str]:
     try:
-        return {"time": rt.set_briefing_time(body.time)}
+        return {"time": mgr.set_briefing_time(body.time)}
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/alerts")
 def alerts(
-    only_new: bool = False, rt: ModuleRuntime = Depends(runtime)
+    only_new: bool = False, mgr: WorkspaceManager = Depends(manager)
 ) -> dict[str, Any]:
-    return {"alerts": rt.alerts(only_new=only_new)}
+    """With only_new: the pop-ups due now (after quiet hours and limits)."""
+    return {"alerts": mgr.alerts(only_new=only_new)}
+
+
+# -- integrations ---------------------------------------------------------------
+
+
+@router.get("/integrations")
+def list_integrations(mgr: WorkspaceManager = Depends(manager)) -> dict[str, Any]:
+    from openjarvis.modules import integrations
+
+    ws = mgr.active()
+    return {
+        "workspace": {"id": ws.id, "name": ws.name, "kind": ws.kind},
+        "monitoring": integrations.MONITORING,
+        "items": integrations.listing(mgr.runtime(), mgr.personal_store),
+    }
+
+
+@router.post("/integrations/{cap_id}/check")
+def check_integration(
+    cap_id: str, mgr: WorkspaceManager = Depends(manager)
+) -> dict[str, Any]:
+    from openjarvis.modules import integrations
+
+    try:
+        return integrations.check(cap_id, mgr.runtime(), mgr.personal_store)
+    except KeyError:
+        raise HTTPException(404, "No such integration.") from None

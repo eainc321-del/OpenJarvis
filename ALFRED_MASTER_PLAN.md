@@ -51,7 +51,7 @@ Hard lines that hold in every phase:
 
 ## 2. Where we are today
 
-Status at commit `18a713e` (branch `claude/tender-davinci-3kbs1l`). Three labels are used throughout:
+Status after Phase A (branch `claude/tender-davinci-3kbs1l`, ADR 0013). Three labels are used throughout:
 - **Built:** works end to end and is tested.
 - **Demo:** visual or sample behaviour, not connected to real data.
 - **Planned:** not started.
@@ -60,8 +60,13 @@ Status at commit `18a713e` (branch `claude/tender-davinci-3kbs1l`). Three labels
 |---|---|---|
 | Branding | Built | The app, voice and wake word are "Alfred". Internal package names stay `openjarvis` (upstream compatibility). |
 | Visual shell, palette, animated core | Built | Charcoal / ice-blue / emerald design system; Canvas core with idle, listening, thinking and speaking states (ADR 0007). |
-| Core states: researching, executing, awaiting approval, done, error, offline | Planned | Phase A. |
-| Private install per person | Built | ADR 0008. One owner per PC, data in `%USERPROFILE%\.openjarvis`, secrets file 0600. |
+| Core states: researching, executing, awaiting approval, done, error, offline | Built | Phase A. Researching and executing are judged from the tool in use. |
+| Workspaces in one install | Built | Phase A, ADR 0013. Personal (private) plus up to 20 businesses; own modules, keys and approvals each; switcher. |
+| Notifications centre | Built | Phase A. Priorities per kind, quiet hours, daily pop-up limit, bell with unread count. |
+| Approval center: change, put off, cost and undo | Built | Phase A. |
+| Integrations page with honest status lights | Built | Phase A. Green only after a real call; planned services listed with their phase. |
+| Keys in Windows Credential Manager; CI secret scan | Built | Phase A. File fallback (0600) where there's no credential store. |
+| Private install per person | Built | ADR 0008. One owner per PC, data in `%USERPROFILE%\.openjarvis`. |
 | Voice conversation | Built | Hands-free talk loop (ADR 0009). Butler voice through ElevenLabs **only if the owner adds a key**; local Kokoro otherwise. |
 | "Hey Alfred" wake word (Windows) | Built | ADR 0010. One-click installer. |
 | Claude as the default brain | Built | Used when an Anthropic key is set; local model otherwise. |
@@ -72,10 +77,10 @@ Status at commit `18a713e` (branch `claude/tender-davinci-3kbs1l`). Three labels
 | Email, WhatsApp, content research | Planned | Phases D–F. |
 | Executive briefings beyond the store and markets | Planned | Phase B onward. |
 | Background operation with the PC off | Planned | Phase G. |
-| Multi-user workspaces on one server | Planned | Phase H (see section 5). |
+| Multi-user workspaces on one server | Planned | Phase H (see section 5). Workspaces inside one install are built (Phase A). |
 | Windows installer and shareable zip | Built | `scripts/windows/`, `jarvis/HOME_SETUP.md`. |
 
-Test baseline: 732 Python tests in the personal, server and analytics suites, 176 frontend tests, plus the upstream suite (10,239 at Phase 0, see `jarvis/BASELINE.md`).
+Test baseline: 773 Python tests in the personal, server and analytics suites, 181 frontend tests, plus the upstream suite (10,239 at Phase 0, see `jarvis/BASELINE.md`).
 
 ---
 
@@ -218,7 +223,7 @@ Principles:
 ## 8. Security, privacy and approvals
 
 **Storage and secrets**
-- Secrets: the private secrets file today. Phase A moves secrets to the Windows Credential Manager (DPAPI) through the existing keychain support, with the file as fallback.
+- Secrets: Windows Credential Manager (or the macOS Keychain) since Phase A, one service name per workspace; a 0600 file where there's no credential store.
 - Health and message stores: encrypted at rest with a key held in the OS keychain (Fernet/AES-GCM; the upstream vault already has the pieces). Exports are explicit and logged.
 - Server binds to `127.0.0.1` only. The hosted mode (Phase H) adds sign-in, TLS and RLS (ADRs 0003, 0004).
 - Keys never reach the browser, logs or Git. CI runs a secret scan on every push (Phase A).

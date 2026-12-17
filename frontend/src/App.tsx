@@ -9,6 +9,9 @@ import { ModulesPage } from './os/pages/ModulesPage';
 import { StorePage } from './os/pages/StorePage';
 import { MarketsPage } from './os/pages/MarketsPage';
 import { ApprovalsPage } from './os/pages/ApprovalsPage';
+import { NotificationsPage } from './os/pages/NotificationsPage';
+import { IntegrationsPage } from './os/pages/IntegrationsPage';
+import { WorkspacesPage } from './os/pages/WorkspacesPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { GetStartedPage } from './pages/GetStartedPage';
@@ -209,6 +212,9 @@ export default function App() {
           <Route path="store" element={<StorePage />} />
           <Route path="markets" element={<MarketsPage />} />
           <Route path="approvals" element={<ApprovalsPage />} />
+          <Route path="notifications" element={<NotificationsPage />} />
+          <Route path="integrations" element={<IntegrationsPage />} />
+          <Route path="workspaces" element={<WorkspacesPage />} />
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="get-started" element={<GetStartedPage />} />

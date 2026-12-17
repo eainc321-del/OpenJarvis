@@ -72,16 +72,100 @@ export interface Overview {
 
 export type Period = 'today' | 'yesterday' | 'week' | 'month';
 
+export interface EditableField {
+  name: string;
+  label: string;
+  type: 'money' | 'number' | 'integer' | 'text';
+  minimum: number | null;
+  maximum: number | null;
+}
+
 export interface Approval {
   id: string;
   module: string;
   kind: string;
   title: string;
   details: string;
-  status: 'pending' | 'running' | 'done' | 'failed' | 'rejected' | 'expired';
+  params?: Record<string, unknown>;
+  status: 'pending' | 'postponed' | 'running' | 'done' | 'failed' | 'rejected' | 'expired';
   created_at: number;
   decided_at: number | null;
   result: string;
+  reason?: string;
+  outcome?: string;
+  risks?: string;
+  cost?: string;
+  reversible?: boolean;
+  undo?: string;
+  postponed_until?: number | null;
+  /** Changes the owner made before deciding, oldest first. */
+  edits?: { at: number; notes: string[] }[];
+  editable?: EditableField[];
+  workspace?: string;
+  workspace_name?: string;
+}
+
+export interface Workspace {
+  id: string;
+  name: string;
+  kind: 'personal' | 'business';
+  created_at: number;
+  private: boolean;
+  active: boolean;
+  modules_on: string[];
+  pending: number;
+  keys_kept_in: string;
+}
+
+export interface WorkspaceList {
+  workspaces: Workspace[];
+  active: string;
+}
+
+export type Priority = 'critical' | 'high' | 'medium' | 'info' | 'daily' | 'weekly' | 'off';
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  body: string;
+  link: string;
+  kind?: string;
+  category: string;
+  priority: Priority;
+  at: string;
+  read: boolean;
+  workspace_name?: string;
+}
+
+export interface NotificationSettings {
+  quiet: { enabled: boolean; start: string; end: string };
+  daily_cap: number;
+  categories: { id: string; label: string; module: string; default: Priority; priority: Priority }[];
+}
+
+export type IntegrationStatus =
+  | 'connected' | 'configured' | 'limited' | 'auth_required' | 'disconnected' | 'error' | 'config_required' | 'planned';
+
+export interface Integration {
+  id: string;
+  name: string;
+  category: string;
+  scope: 'personal' | 'business' | 'any';
+  reads: string;
+  writes: string;
+  auth: string;
+  cost: string;
+  notes: string;
+  phase: string;
+  status: IntegrationStatus;
+  message: string;
+  checked_at?: number;
+  last_ok?: number | null;
+  calls?: number;
+  failures?: number;
+  account?: string;
+  other_workspace?: boolean;
+  off?: boolean;
 }
 
 export interface Alert {
@@ -177,4 +261,18 @@ export const modulesApi = {
   removeRule: (id: string) => call<{ rules: PriceRule[] }>(`/markets/rules/${id}`, 'DELETE'),
   marketsSettings: (move_alert: number) => call<MarketsStatus>('/markets/settings', 'PUT', { move_alert }),
   alerts: (onlyNew: boolean) => call<{ alerts: Alert[] }>(`/alerts?only_new=${onlyNew}`),
+  modify: (id: string, changes: Record<string, string | number>) => call<Approval>(`/approvals/${id}/modify`, 'POST', { changes }),
+  postpone: (id: string, until: number) => call<Approval>(`/approvals/${id}/postpone`, 'POST', { until }),
+  workspaces: () => call<WorkspaceList>('/workspaces'),
+  createWorkspace: (name: string) => call<WorkspaceList & { created: Workspace }>('/workspaces', 'POST', { name }),
+  renameWorkspace: (id: string, name: string) => call<WorkspaceList>(`/workspaces/${id}`, 'PUT', { name }),
+  deleteWorkspace: (id: string) => call<WorkspaceList>(`/workspaces/${id}`, 'DELETE'),
+  switchWorkspace: (id: string) => call<WorkspaceList>('/workspaces-active', 'PUT', { id }),
+  notifications: () => call<{ items: NotificationItem[]; unread: number; quiet_now: boolean }>('/notifications'),
+  markRead: (ids?: string[]) => call<{ unread: number }>('/notifications/read', 'POST', ids ? { ids } : {}),
+  notificationSettings: () => call<NotificationSettings>('/notifications/settings'),
+  saveNotificationSettings: (s: Partial<{ quiet: NotificationSettings['quiet']; daily_cap: number; categories: Record<string, Priority> }>) =>
+    call<NotificationSettings>('/notifications/settings', 'PUT', s),
+  integrations: () => call<{ workspace: { id: string; name: string; kind: string }; monitoring: string; items: Integration[] }>('/integrations'),
+  checkIntegration: (id: string) => call<Integration>(`/integrations/${id}/check`, 'POST'),
 };

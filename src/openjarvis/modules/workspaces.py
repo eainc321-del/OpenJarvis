@@ -1,0 +1,461 @@
+"""Workspaces inside one ALFRED install.
+
+The owner has one **Personal** workspace (private: investments, and health
+later) and any number of **business** workspaces (one per business: a
+dropshipping store, the container business, ...). Each workspace has its own
+folder under ``<ALFRED home>/workspaces/<id>/`` with its own:
+
+- ``modules.json``: which modules are on, and their settings;
+- ``approvals.json``: its approvals inbox;
+- ``secrets.json``: its keys (in Windows Credential Manager when possible).
+
+Isolation: each workspace gets its own ``ModuleRuntime`` built from its own
+folder only, and module kinds are fixed per workspace (personal modules
+can't be switched on in a business workspace). Alfred's tools while chatting
+come from the *active* workspace only, so a business conversation can't read
+personal data. The owner's own briefings and alerts gather every workspace,
+because they are all the owner's; sharing a workspace with another person
+comes with the hosted mode (master plan, phase H).
+
+Settings that belong to the whole install (the list of workspaces, the
+active one, the daily briefing time) live in ``workspaces.json``.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import shutil
+import tempfile
+import threading
+import time
+import uuid
+from dataclasses import asdict, dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+from openjarvis.modules.approvals import ApprovalError, ApprovalQueue
+from openjarvis.modules.notify import NotificationCenter, valid_time
+from openjarvis.modules.registry import ModuleStore
+from openjarvis.personal.secrets import SecretBox
+
+logger = logging.getLogger(__name__)
+
+PERSONAL = "personal"
+KINDS = ("personal", "business")
+MAX_WORKSPACES = 20
+DEFAULT_BRIEFING_TIME = "08:00"
+
+# Keys that belong to a module, moved out of the install-wide secrets file
+# into the workspace that owns the module when upgrading an older install.
+_STORE_KEYS = ("shopify_access_token", "shopify_client_id", "shopify_client_secret")
+_MARKETS_KEYS = ("finnhub_api_key",)
+
+
+@dataclass(frozen=True)
+class Workspace:
+    id: str
+    name: str
+    kind: str  # "personal" or "business"
+    created_at: float
+
+    @property
+    def private(self) -> bool:
+        return self.kind == "personal"
+
+
+class WorkspaceSecrets:
+    """``get_secret`` / ``set_secret`` for one workspace (what modules expect)."""
+
+    def __init__(self, box: SecretBox) -> None:
+        self.box = box
+
+    def get_secret(self, name: str) -> str:
+        return self.box.get(name)
+
+    def set_secret(self, name: str, value: str) -> None:
+        self.box.set(name, value)
+
+
+def _clean_name(name: str) -> str:
+    name = re.sub(r"\s+", " ", str(name or "")).strip()
+    if not name:
+        raise ValueError("Give the workspace a name.")
+    if len(name) > 40:
+        raise ValueError("Keep the name under 40 characters.")
+    return name
+
+
+class WorkspaceManager:
+    """Every workspace's runtime, the active one, and install-wide settings."""
+
+    def __init__(
+        self,
+        home: Path,
+        personal_store,  # PersonalStore: install-wide keys (AI, voice)
+        runtime_factory: Optional[Callable[..., Any]] = None,
+        clock: Callable[[], datetime] = datetime.now,
+        use_system_keyring: bool = True,
+    ) -> None:
+        self.home = Path(home)
+        self.personal_store = personal_store
+        self.clock = clock
+        self.use_system_keyring = use_system_keyring
+        self.path = self.home / "workspaces.json"
+        self.root = self.home / "workspaces"
+        self._runtime_factory = runtime_factory
+        self._runtimes: dict[str, Any] = {}
+        self._lock = threading.RLock()
+        self.notifications = NotificationCenter(
+            self.home / "notifications.json", clock=lambda: self.clock()
+        )
+        self.agent: Any = None
+        self._upgrade()
+
+    # -- the file -------------------------------------------------------------
+
+    def _read(self) -> dict:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _write(self, data: dict) -> None:
+        self.home.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=self.home, prefix=".workspaces-")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+            os.replace(tmp, self.path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+
+    def _upgrade(self) -> None:
+        """First start: make Personal, and move an older install's modules in."""
+        with self._lock:
+            data = self._read()
+            if data.get("workspaces"):
+                return
+            personal = Workspace(PERSONAL, "Personal", "personal", time.time())
+            data = {"workspaces": [asdict(personal)], "active": PERSONAL}
+            old_modules = self.home / "modules.json"
+            old_approvals = self.home / "approvals.json"
+            old: dict = {}
+            if old_modules.exists():
+                try:
+                    old = json.loads(old_modules.read_text(encoding="utf-8")) or {}
+                except (OSError, ValueError):
+                    old = {}
+            store = old.pop("store", None)
+            briefing = old.pop("briefing", None)
+            if briefing:
+                data["briefing"] = briefing
+            # Everything else (markets) is personal.
+            self._folder(PERSONAL).mkdir(parents=True, exist_ok=True)
+            if old:
+                ModuleStore(self._folder(PERSONAL) / "modules.json")._write(old)
+            self._move_keys(PERSONAL, _MARKETS_KEYS)
+            if store and (store.get("enabled") or store.get("shop")):
+                name = store.get("shop_name") or "My store"
+                biz = Workspace(
+                    _new_id(name), _clean_name(name), "business", time.time()
+                )
+                data["workspaces"].append(asdict(biz))
+                self._folder(biz.id).mkdir(parents=True, exist_ok=True)
+                ModuleStore(self._folder(biz.id) / "modules.json")._write(
+                    {"store": store}
+                )
+                self._move_keys(biz.id, _STORE_KEYS)
+                if old_approvals.exists():
+                    shutil.move(old_approvals, self._folder(biz.id) / "approvals.json")
+                data["active"] = biz.id
+                logger.info("Moved the store into its own workspace, %s", biz.name)
+            for f in (old_modules, old_approvals):
+                if f.exists():
+                    f.replace(f.with_suffix(".json.pre-workspaces"))
+            self._write(data)
+
+    def _move_keys(self, ws_id: str, names: tuple[str, ...]) -> None:
+        if self.personal_store is None:
+            return
+        box = self._secrets(ws_id).box
+        for name in names:
+            value = self.personal_store.get_secret(name)
+            if value:
+                box.set(name, value)
+                if box.get(name) == value:
+                    self.personal_store.set_secret(name, "")
+
+    # -- workspaces -----------------------------------------------------------
+
+    def _folder(self, ws_id: str) -> Path:
+        if not re.fullmatch(r"[a-z0-9-]{1,48}", ws_id):
+            raise ValueError("Bad workspace id.")
+        return self.root / ws_id
+
+    def _secrets(self, ws_id: str) -> WorkspaceSecrets:
+        return WorkspaceSecrets(
+            SecretBox(
+                self._folder(ws_id) / "secrets.json",
+                f"ALFRED/{ws_id}",
+                use_system=self.use_system_keyring,
+            )
+        )
+
+    def list(self) -> list[Workspace]:
+        return [Workspace(**w) for w in self._read().get("workspaces") or []]
+
+    def get(self, ws_id: str) -> Workspace:
+        for w in self.list():
+            if w.id == ws_id:
+                return w
+        raise KeyError(ws_id)
+
+    def active(self) -> Workspace:
+        data = self._read()
+        try:
+            return self.get(data.get("active") or PERSONAL)
+        except KeyError:
+            return self.get(PERSONAL)
+
+    def set_active(self, ws_id: str) -> Workspace:
+        with self._lock:
+            ws = self.get(ws_id)
+            data = self._read()
+            data["active"] = ws.id
+            self._write(data)
+        self.sync_agent()
+        return ws
+
+    def create(self, name: str, kind: str = "business") -> Workspace:
+        if kind != "business":
+            raise ValueError("There is one Personal workspace; new ones are business.")
+        name = _clean_name(name)
+        with self._lock:
+            data = self._read()
+            items = data.get("workspaces") or []
+            if len(items) >= MAX_WORKSPACES:
+                raise ValueError(f"Up to {MAX_WORKSPACES} workspaces.")
+            if any(w["name"].lower() == name.lower() for w in items):
+                raise ValueError("A workspace already has that name.")
+            ws = Workspace(_new_id(name), name, kind, time.time())
+            items.append(asdict(ws))
+            data["workspaces"] = items
+            self._folder(ws.id).mkdir(parents=True, exist_ok=True)
+            self._write(data)
+        return ws
+
+    def rename(self, ws_id: str, name: str) -> Workspace:
+        name = _clean_name(name)
+        with self._lock:
+            data = self._read()
+            found = None
+            for w in data.get("workspaces") or []:
+                if w["id"] != ws_id and w["name"].lower() == name.lower():
+                    raise ValueError("A workspace already has that name.")
+                if w["id"] == ws_id:
+                    w["name"] = name
+                    found = w
+            if found is None:
+                raise KeyError(ws_id)
+            self._write(data)
+        return Workspace(**found)
+
+    def delete(self, ws_id: str) -> None:
+        """Delete a business workspace with its settings, inbox and keys."""
+        if ws_id == PERSONAL:
+            raise ValueError("The Personal workspace can't be deleted.")
+        with self._lock:
+            self.get(ws_id)
+            self._secrets(ws_id).box.clear()
+            data = self._read()
+            data["workspaces"] = [
+                w for w in data.get("workspaces") or [] if w["id"] != ws_id
+            ]
+            if data.get("active") == ws_id:
+                data["active"] = PERSONAL
+            self._write(data)
+            self._runtimes.pop(ws_id, None)
+            shutil.rmtree(self._folder(ws_id), ignore_errors=True)
+        self.sync_agent()
+
+    # -- runtimes -------------------------------------------------------------
+
+    def runtime(self, ws_id: Optional[str] = None):
+        ws = self.get(ws_id) if ws_id else self.active()
+        with self._lock:
+            rt = self._runtimes.get(ws.id)
+            if rt is None:
+                folder = self._folder(ws.id)
+                secrets = self._secrets(ws.id)
+                modules = ModuleStore(folder / "modules.json")
+                approvals = ApprovalQueue(folder / "approvals.json")
+                if self._runtime_factory is not None:
+                    rt = self._runtime_factory(ws, secrets, modules, approvals)
+                else:
+                    from openjarvis.modules.runtime import ModuleRuntime
+
+                    rt = ModuleRuntime(
+                        secrets, modules=modules, approvals=approvals, workspace=ws
+                    )
+                self._runtimes[ws.id] = rt
+            return rt
+
+    def runtimes(self) -> list:
+        return [self.runtime(w.id) for w in self.list()]
+
+    def sync_agent(self, agent: Any = None) -> None:
+        """Alfred's tools follow the active workspace."""
+        if agent is not None:
+            self.agent = agent
+        if self.agent is not None:
+            self.runtime().sync_agent(self.agent)
+
+    def prompt_note(self) -> str:
+        ws = self.active()
+        rt = self.runtime()
+        note = rt.prompt_note()
+        where = (
+            "You are working in the owner's Personal workspace."
+            if ws.private
+            else f"You are working in the owner's '{ws.name}' business workspace. "
+            "Personal matters (investments, health) belong to the Personal "
+            "workspace: if asked, say the owner can switch to it."
+        )
+        return f"{where} {note}".strip()
+
+    # -- approvals across workspaces ------------------------------------------
+
+    def approvals(self, status: Optional[str] = None) -> list[dict]:
+        out = []
+        for ws in self.list():
+            for item in self.runtime(ws.id).approvals.list(status):
+                out.append({**item, "workspace": ws.id, "workspace_name": ws.name})
+        out.sort(key=lambda i: i["created_at"], reverse=True)
+        return out
+
+    def pending_count(self) -> int:
+        return sum(rt.approvals.pending_count() for rt in self.runtimes())
+
+    def queue_for(self, item_id: str) -> ApprovalQueue:
+        for rt in self.runtimes():
+            if rt.approvals.has(item_id):
+                return rt.approvals
+        raise ApprovalError("No such approval.")
+
+    # -- alerts, briefings ----------------------------------------------------
+
+    def _alerts(self) -> list[dict]:
+        out: list[dict] = []
+        pending = self.pending_count()
+        if pending:
+            out.append(
+                {
+                    "id": f"approvals:{pending}",
+                    "title": f"{pending} waiting for your approval",
+                    "body": "Open Approvals to approve, edit or reject.",
+                    "link": "/approvals",
+                    "category": "approvals",
+                }
+            )
+        for ws in self.list():
+            for alert in self.runtime(ws.id).alerts():
+                out.append(
+                    {
+                        **alert,
+                        "id": f"ws:{ws.id}:{alert['id']}",
+                        "workspace": ws.id,
+                        "workspace_name": ws.name,
+                    }
+                )
+        return out
+
+    def alerts(self, only_new: bool = False) -> list[dict]:
+        """Everything raised now; with only_new, what should pop up now."""
+        current = self._alerts()
+        if not only_new:
+            return current
+        if self.pending_count() == 0:
+            # "N waiting for your approval" is out of date once all are answered.
+            self.notifications.mark_read(category="approvals")
+        daily = self._daily_briefing()
+        return self.notifications.ingest(([daily] if daily else []) + current)
+
+    def briefing(self) -> str:
+        parts = []
+        for ws in self.list():
+            text = self.runtime(ws.id).briefing()
+            if text:
+                parts.append(text if ws.private else f"{ws.name}: {text}")
+        pending = self.pending_count()
+        if pending:
+            parts.append(
+                f"{pending} {'thing is' if pending == 1 else 'things are'} "
+                "waiting for your approval."
+            )
+        return " ".join(parts)
+
+    def briefing_time(self) -> str:
+        value = (self._read().get("briefing") or {}).get("time", DEFAULT_BRIEFING_TIME)
+        return value if value == "" or valid_time(value) else DEFAULT_BRIEFING_TIME
+
+    def set_briefing_time(self, value: str) -> str:
+        value = (value or "").strip()
+        if value and not valid_time(value):
+            raise ValueError("Use a time like 08:00, or leave it empty for off.")
+        with self._lock:
+            data = self._read()
+            data["briefing"] = {**(data.get("briefing") or {}), "time": value}
+            self._write(data)
+        return value
+
+    def _daily_briefing(self) -> Optional[dict]:
+        """Once a day, at or after the chosen time (or when the PC comes on)."""
+        when = self.briefing_time()
+        if not when or not any(rt.any_active() for rt in self.runtimes()):
+            return None
+        now = self.clock()
+        hour, minute = (int(x) for x in when.split(":"))
+        if (now.hour, now.minute) < (hour, minute):
+            return None
+        today = now.date().isoformat()
+        with self._lock:
+            data = self._read()
+            b = data.get("briefing") or {}
+            if b.get("last_given") == today:
+                return None
+            data["briefing"] = {**b, "last_given": today}
+            self._write(data)
+        text = self.briefing()
+        if not text:
+            return None
+        return {
+            "id": f"briefing:{today}",
+            "title": "Your morning briefing",
+            "body": text,
+            "link": "/",
+            "kind": "briefing",
+            "category": "briefing",
+        }
+
+    def describe(self, ws: Workspace) -> dict:
+        rt = self.runtime(ws.id)
+        on = [m["name"] for m in rt.modules.listing(ws.kind) if m["enabled"]]
+        return {
+            **asdict(ws),
+            "private": ws.private,
+            "active": ws.id == self.active().id,
+            "modules_on": on,
+            "pending": rt.approvals.pending_count(),
+            "keys_kept_in": self._secrets(ws.id).box.where,
+        }
+
+
+def _new_id(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:24] or "workspace"
+    return f"{slug}-{uuid.uuid4().hex[:6]}"

@@ -92,7 +92,7 @@ Set-Location $app
 
 # 3. Python packages -------------------------------------------------------------
 Step "Installing the app (first time: several minutes, about 2 GB)"
-$extras = @("--extra", "server", "--extra", "speech", "--extra", "voice", "--extra", "inference-cloud")
+$extras = @("--extra", "server", "--extra", "speech", "--extra", "voice", "--extra", "inference-cloud", "--extra", "alfred")
 if (-not $NoWakeWord) { $extras += @("--extra", "wake") }
 Run "Installing the Python packages" { uv sync --python 3.12 @extras }
 $python = Join-Path $app ".venv\Scripts\python.exe"

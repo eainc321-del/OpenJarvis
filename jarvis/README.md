@@ -29,6 +29,7 @@ OpenJarvis into a multi-user, multi-workspace AI operating system.
 | [0010](adr/0010-hey-alfred-wake-word.md) | "Hey Alfred" wake word on Windows | Accepted |
 | [0011](adr/0011-modules-and-store.md) | Modules, approvals inbox, and the Store (Shopify) | Accepted |
 | [0012](adr/0012-markets-module.md) | Markets module: stock and crypto research | Accepted |
+| [0013](adr/0013-workspaces-notifications-integrations.md) | Workspaces in one install, notifications, integrations and safer keys | Accepted |
 
 **Status meanings:**
 - *Proposed:* the recommended direction, not yet approved.

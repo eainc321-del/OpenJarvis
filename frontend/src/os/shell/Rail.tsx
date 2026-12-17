@@ -6,6 +6,7 @@ import { useProfile } from '../personal/profile';
 import { Avatar } from './Avatar';
 import { useModules, isOn } from '../modules/state';
 import { NAV } from './nav';
+import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 
 export function Rail() {
   const navigate = useNavigate();
@@ -15,6 +16,7 @@ export function Rail() {
   const assistantName = useProfile((s) => s.assistantName);
   const modules = useModules((s) => s.modules);
   const pending = useModules((s) => s.pending);
+  const unread = useModules((s) => s.unread);
 
   return (
     <aside
@@ -37,6 +39,8 @@ export function Rail() {
           OS
         </span>
       </div>
+
+      <WorkspaceSwitcher />
 
       <nav className="flex-1 overflow-y-auto px-3 pb-3" aria-label="Main">
         {NAV.map((section) => {
@@ -64,13 +68,13 @@ export function Rail() {
                       style={{ color: active ? 'var(--color-accent)' : undefined }}
                     />
                     {item.label}
-                    {item.badge === 'approvals' && pending > 0 && (
+                    {((item.badge === 'approvals' && pending > 0) || (item.badge === 'notifications' && unread > 0)) && (
                       <span
                         className="ml-auto jos-mono text-[12px] min-w-[22px] h-[20px] px-1.5 rounded-full grid place-items-center"
                         style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
-                        aria-label={`${pending} waiting`}
+                        aria-label={item.badge === 'approvals' ? `${pending} waiting` : `${unread} unread`}
                       >
-                        {pending}
+                        {item.badge === 'approvals' ? pending : unread}
                       </span>
                     )}
                   </button>

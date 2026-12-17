@@ -1,0 +1,22 @@
+# Secret scan settings (CI: .github/workflows/secret-scan.yml).
+# Uses gitleaks' built-in rules. The files below are upstream OpenJarvis
+# tests and docs that hold deliberately fake keys to test the redactors and
+# scanners; nothing real is in them. Add a path here only for the same reason.
+
+title = "ALFRED secret scan"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Upstream fake keys used to test the security features"
+paths = [
+  '''^tests/security/test_(boundary_guard|guardrails|taint|log_sanitization|scanner|credential_stripper)\.py$''',
+  '''^tests/server/test_webhook_routes\.py$''',
+  '''^tests/analytics/test_redaction\.py$''',
+  '''^tests/tools/test_fx_macro\.py$''',
+  '''^docs/user-guide/security\.md$''',
+  '''^src/openjarvis/evals/datasets/(research_mining|security_scanner)\.py$''',
+  '''^rust/crates/openjarvis-security/src/scanner\.rs$''',
+  '''(^|/)__pycache__/''',
+]

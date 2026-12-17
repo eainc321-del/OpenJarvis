@@ -1,7 +1,10 @@
 """Which modules exist, which are switched on, and their (non-secret) settings.
 
-Settings live in ``modules.json`` next to ``personal.json``; keys live in the
-private secrets file (``personal-secrets.json``) through ``PersonalStore``.
+Each workspace has its own ``modules.json`` (in its folder) and its own keys
+(see ``workspaces.py``). A module belongs to one kind of workspace: personal
+ones (markets, health) only in the private Personal workspace, business ones
+(the store) only in business workspaces, so a business workspace never holds
+personal data.
 """
 
 from __future__ import annotations
@@ -21,6 +24,10 @@ class ModuleInfo:
     name: str
     summary: str
     available: bool  # False: planned, shown as "coming soon"
+    scope: str = "any"  # "personal", "business" or "any"
+
+    def fits(self, kind: str) -> bool:
+        return self.scope in ("any", kind)
 
 
 CATALOG: list[ModuleInfo] = [
@@ -30,18 +37,21 @@ CATALOG: list[ModuleInfo] = [
         "Your Shopify store: sales, orders to ship, stock and profit, by screen "
         "and by voice. Changes wait for your approval.",
         True,
+        "business",
     ),
     ModuleInfo(
         "research",
         "Product research",
         "Find and score winning products: demand, competition and margin.",
         False,
+        "business",
     ),
     ModuleInfo(
         "social",
         "Social media",
         "Plan, make and post content for your accounts.",
         False,
+        "any",
     ),
     ModuleInfo(
         "markets",
@@ -49,12 +59,14 @@ CATALOG: list[ModuleInfo] = [
         "Watchlist, research, price alerts and your movers in the daily "
         "briefing. Research only, no trading.",
         True,
+        "personal",
     ),
     ModuleInfo(
         "glucose",
         "Blood sugar",
         "FreeStyle Libre readings, trends and your own high and low alerts.",
         False,
+        "personal",
     ),
 ]
 
@@ -108,9 +120,11 @@ class ModuleStore:
     def enabled(self, module_id: str) -> bool:
         return bool(self.get(module_id).get("enabled"))
 
-    def listing(self) -> list[dict]:
+    def listing(self, kind: Optional[str] = None) -> list[dict]:
+        """The modules that fit a workspace of this kind (all when None)."""
         data = self._read()
         return [
             {**asdict(m), "enabled": bool((data.get(m.id) or {}).get("enabled"))}
             for m in CATALOG
+            if kind is None or m.fits(kind)
         ]

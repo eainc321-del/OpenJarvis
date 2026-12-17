@@ -1,5 +1,6 @@
-import { useLocation } from 'react-router';
-import { Command } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router';
+import { Bell, Command } from 'lucide-react';
+import { useModules } from '../modules/state';
 import { useAppStore } from '../../lib/store';
 import { CORE_STATES, useCoreState } from '../core/core-state';
 import { titleFor } from './nav';
@@ -9,14 +10,20 @@ const STATE_COLOR: Record<string, string> = {
   listening: 'var(--color-accent)',
   thinking: 'var(--color-accent)',
   speaking: 'var(--color-success)',
+  researching: 'var(--color-accent)',
+  executing: 'var(--color-accent)',
   approval: 'var(--color-warning)',
+  done: 'var(--color-success)',
   error: 'var(--color-error)',
+  offline: 'var(--color-text-tertiary)',
 };
 
 export function TopBar({ apiReachable }: { apiReachable: boolean | null }) {
   const { pathname } = useLocation();
   const coreState = useCoreState();
   const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
+  const navigate = useNavigate();
+  const unread = useModules((s) => s.unread);
   const hint = CORE_STATES.find((s) => s.id === coreState)?.hint ?? '';
 
   return (
@@ -51,6 +58,24 @@ export function TopBar({ apiReachable }: { apiReachable: boolean | null }) {
           />
           {apiReachable === false ? 'Server offline' : apiReachable ? 'Local server' : 'Checking…'}
         </span>
+        <button
+          type="button"
+          onClick={() => navigate('/notifications')}
+          className="relative grid place-items-center h-8 w-8 rounded-full cursor-pointer hover:bg-[rgba(128,220,232,0.06)]"
+          style={{ border: '1px solid var(--color-border)', color: unread > 0 ? 'var(--color-accent)' : 'var(--color-text-secondary)' }}
+          aria-label={unread > 0 ? `Notifications: ${unread} unread` : 'Notifications'}
+          title="Notifications"
+        >
+          <Bell size={14} />
+          {unread > 0 && (
+            <span
+              className="absolute -top-1 -right-1 jos-mono text-[10px] min-w-[16px] h-[16px] px-1 rounded-full grid place-items-center"
+              style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
+            >
+              {unread > 99 ? '99+' : unread}
+            </span>
+          )}
+        </button>
         <button
           type="button"
           onClick={() => setCommandPaletteOpen(true)}

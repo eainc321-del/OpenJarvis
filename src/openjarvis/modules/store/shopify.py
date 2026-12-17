@@ -129,6 +129,18 @@ class ShopifyClient:
     # -- transport -----------------------------------------------------------
 
     def graphql(self, query: str, variables: Optional[dict] = None) -> dict:
+        from openjarvis.modules.integrations import HEALTH, shopify_key
+
+        key = shopify_key(self.creds.shop)
+        try:
+            data = self._graphql(query, variables)
+        except ShopifyError as exc:
+            HEALTH.failed(key, str(exc))
+            raise
+        HEALTH.ok(key)
+        return data
+
+    def _graphql(self, query: str, variables: Optional[dict] = None) -> dict:
         url = f"https://{self.creds.shop}/admin/api/{self.api_version}/graphql.json"
         try:
             r = self._http.post(

@@ -106,16 +106,18 @@ class PersonalStore:
     # copied or shown without ever exposing a key. Keys are never returned
     # by the HTTP API; it only says whether one is set.
 
-    def get_secret(self, name: str) -> str:
+    @property
+    def secret_box(self):
+        """Keys go to Windows Credential Manager when possible (see secrets.py)."""
         with self._lock:
-            value = self._read(self.secrets_path).get(name, "")
-            return value if isinstance(value, str) else ""
+            if getattr(self, "_box", None) is None:
+                from openjarvis.personal.secrets import SecretBox
+
+                self._box = SecretBox(self.secrets_path, "ALFRED")
+            return self._box
+
+    def get_secret(self, name: str) -> str:
+        return self.secret_box.get(name)
 
     def set_secret(self, name: str, value: str) -> None:
-        with self._lock:
-            data = self._read(self.secrets_path)
-            if value:
-                data[name] = value
-            else:
-                data.pop(name, None)
-            self._write(data, self.secrets_path)
+        self.secret_box.set(name, value)

@@ -25,6 +25,18 @@ class MarketDataError(RuntimeError):
 
 
 def _get(http: httpx.Client, url: str, params: dict, headers: dict, who: str) -> Any:
+    from openjarvis.modules.integrations import HEALTH
+
+    try:
+        out = _call(http, url, params, headers, who)
+    except MarketDataError as exc:
+        HEALTH.failed(who.lower(), str(exc))
+        raise
+    HEALTH.ok(who.lower())
+    return out
+
+
+def _call(http: httpx.Client, url: str, params: dict, headers: dict, who: str) -> Any:
     try:
         r = http.get(url, params=params, headers=headers)
     except httpx.HTTPError as exc:

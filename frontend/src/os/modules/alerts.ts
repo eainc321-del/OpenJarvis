@@ -40,6 +40,8 @@ export function useModuleAlerts(active: boolean): void {
         return;
       }
       if (stopped || alerts.length === 0) return;
+      // Pop-ups just recorded count as unread in the bell.
+      void refresh();
       alerts.slice(0, MAX_TOASTS).forEach((a) => {
         const open = () => navigate(a.link);
         const long = a.kind === 'briefing';
@@ -47,7 +49,7 @@ export function useModuleAlerts(active: boolean): void {
         popUp(a, open);
       });
       if (alerts.length > MAX_TOASTS) {
-        toast(`${alerts.length - MAX_TOASTS} more alerts`, { action: { label: 'Store', onClick: () => navigate('/store') } });
+        toast(`${alerts.length - MAX_TOASTS} more alerts`, { action: { label: 'See all', onClick: () => navigate('/notifications') } });
       }
     };
     void check();

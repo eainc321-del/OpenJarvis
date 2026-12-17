@@ -1,5 +1,8 @@
 import {
   Activity,
+  Bell,
+  Briefcase,
+  Cable,
   Blocks,
   Bot,
   CandlestickChart,
@@ -22,7 +25,7 @@ export interface NavItem {
   /** Shown only while this module is switched on. */
   module?: string;
   /** Show the number waiting for approval. */
-  badge?: 'approvals';
+  badge?: 'approvals' | 'notifications';
 }
 
 export interface NavSection {
@@ -41,11 +44,15 @@ export const NAV: NavSection[] = [
     ],
   },
   {
-    title: 'Business',
+    title: 'Inbox',
     items: [
-      { path: '/store', label: 'Store', icon: ShoppingBag, module: 'store' },
       { path: '/approvals', label: 'Approvals', icon: CheckCheck, badge: 'approvals' },
+      { path: '/notifications', label: 'Notifications', icon: Bell, badge: 'notifications' },
     ],
+  },
+  {
+    title: 'Business',
+    items: [{ path: '/store', label: 'Store', icon: ShoppingBag, module: 'store' }],
   },
   {
     title: 'Personal',
@@ -62,7 +69,9 @@ export const NAV: NavSection[] = [
     title: 'Settings',
     items: [
       { path: '/assistant', label: 'Assistant', icon: SlidersHorizontal },
+      { path: '/workspaces', label: 'Workspaces', icon: Briefcase },
       { path: '/modules', label: 'Modules', icon: Blocks },
+      { path: '/integrations', label: 'Integrations', icon: Cable },
       { path: '/settings', label: 'System', icon: Settings2 },
       { path: '/get-started', label: 'Get started', icon: Rocket },
     ],
