@@ -1,12 +1,15 @@
 import {
   Activity,
+  Blocks,
   Bot,
+  CheckCheck,
   Database,
   LayoutGrid,
   MessageSquare,
   Rocket,
   ScrollText,
   Settings2,
+  ShoppingBag,
   SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react';
@@ -15,6 +18,10 @@ export interface NavItem {
   path: string;
   label: string;
   icon: LucideIcon;
+  /** Shown only while this module is switched on. */
+  module?: string;
+  /** Show the number waiting for approval. */
+  badge?: 'approvals';
 }
 
 export interface NavSection {
@@ -33,6 +40,13 @@ export const NAV: NavSection[] = [
     ],
   },
   {
+    title: 'Business',
+    items: [
+      { path: '/store', label: 'Store', icon: ShoppingBag, module: 'store' },
+      { path: '/approvals', label: 'Approvals', icon: CheckCheck, badge: 'approvals' },
+    ],
+  },
+  {
     title: 'Insight',
     items: [
       { path: '/dashboard', label: 'Dashboard', icon: Activity },
@@ -43,6 +57,7 @@ export const NAV: NavSection[] = [
     title: 'Settings',
     items: [
       { path: '/assistant', label: 'Assistant', icon: SlidersHorizontal },
+      { path: '/modules', label: 'Modules', icon: Blocks },
       { path: '/settings', label: 'System', icon: Settings2 },
       { path: '/get-started', label: 'Get started', icon: Rocket },
     ],

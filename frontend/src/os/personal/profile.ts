@@ -18,6 +18,8 @@ interface ProfileState {
   boot: () => Promise<void>;
   setName: (name: string) => Promise<void>;
   settingsSaved: (settings: AssistantSettings) => void;
+  /** Fetch the instructions again (e.g. after a module is switched on). */
+  reloadPrompts: () => Promise<void>;
   /** Use the app anyway (e.g. the server predates this module). */
   skip: () => void;
 }
@@ -79,6 +81,8 @@ export const useProfile = create<ProfileState>((set) => ({
     set(fromSettings(settings));
     void loadPrompts(set);
   },
+
+  reloadPrompts: () => loadPrompts(set),
 
   skip: () => set({ phase: 'ready' }),
 }));

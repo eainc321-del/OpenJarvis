@@ -4,6 +4,7 @@ import { IntelligenceCore } from '../core/IntelligenceCore';
 import { useCoreState } from '../core/core-state';
 import { useProfile } from '../personal/profile';
 import { Avatar } from './Avatar';
+import { useModules, isOn } from '../modules/state';
 import { NAV } from './nav';
 
 export function Rail() {
@@ -12,6 +13,8 @@ export function Rail() {
   const coreState = useCoreState();
   const profile = useProfile((s) => s.profile);
   const assistantName = useProfile((s) => s.assistantName);
+  const modules = useModules((s) => s.modules);
+  const pending = useModules((s) => s.pending);
 
   return (
     <aside
@@ -36,11 +39,13 @@ export function Rail() {
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 pb-3" aria-label="Main">
-        {NAV.map((section) => (
+        {NAV.map((section) => {
+          const items = section.items.filter((i) => !i.module || isOn(modules, i.module));
+          return (
           <div key={section.title} className="mt-4 first:mt-2">
             <div className="jos-label px-3 pb-1.5">{section.title}</div>
             <div className="flex flex-col gap-0.5 pl-3">
-              {section.items.map((item) => {
+              {items.map((item) => {
                 const active = pathname === item.path;
                 return (
                   <button
@@ -58,12 +63,22 @@ export function Rail() {
                       style={{ color: active ? 'var(--color-accent)' : undefined }}
                     />
                     {item.label}
+                    {item.badge === 'approvals' && pending > 0 && (
+                      <span
+                        className="ml-auto jos-mono text-[12px] min-w-[22px] h-[20px] px-1.5 rounded-full grid place-items-center"
+                        style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
+                        aria-label={`${pending} waiting`}
+                      >
+                        {pending}
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
           </div>
-        ))}
+          );
+        })}
       </nav>
 
       {profile && (

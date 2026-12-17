@@ -5,6 +5,9 @@ import { OsLayout } from './os/shell/OsLayout';
 import { CommandPage } from './os/pages/CommandPage';
 import { ChatHomePage } from './os/pages/ChatHomePage';
 import { AssistantSettingsPage } from './os/pages/AssistantSettingsPage';
+import { ModulesPage } from './os/pages/ModulesPage';
+import { StorePage } from './os/pages/StorePage';
+import { ApprovalsPage } from './os/pages/ApprovalsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { GetStartedPage } from './pages/GetStartedPage';
@@ -201,6 +204,9 @@ export default function App() {
           <Route index element={<CommandPage />} />
           <Route path="chat" element={<ChatHomePage />} />
           <Route path="assistant" element={<AssistantSettingsPage />} />
+          <Route path="modules" element={<ModulesPage />} />
+          <Route path="store" element={<StorePage />} />
+          <Route path="approvals" element={<ApprovalsPage />} />
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="get-started" element={<GetStartedPage />} />

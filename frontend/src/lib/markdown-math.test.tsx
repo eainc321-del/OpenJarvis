@@ -27,3 +27,16 @@ describe('patched KaTeX with the Markdown plugins', () => {
     expect(html).not.toContain('<a ');
   });
 });
+
+describe('chat math settings', () => {
+  it('leaves prices alone but still renders $$ maths', async () => {
+    const { MATH_OPTIONS } = await import('./markdown-math-options');
+    const html = renderToStaticMarkup(
+      <ReactMarkdown remarkPlugins={[[remarkMath, MATH_OPTIONS]]} rehypePlugins={[rehypeKatex]}>
+        {'From $24.99 to $29.99, and $$x^2$$'}
+      </ReactMarkdown>,
+    );
+    expect(html).toContain('From $24.99 to $29.99');
+    expect(html).toContain('class="katex"');
+  });
+});

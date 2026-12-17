@@ -9,6 +9,7 @@ import { useProfile } from '../personal/profile';
 import { Rail } from './Rail';
 import { TopBar } from './TopBar';
 import { useWakeEvents } from '../voice/wakeEvents';
+import { useModuleAlerts } from '../modules/alerts';
 
 /** jarvis-os: the OS shell. Replaces the upstream Layout. */
 export function OsLayout() {
@@ -22,6 +23,8 @@ export function OsLayout() {
 
   // "Hey Alfred" from the background listener wakes this window.
   useWakeEvents(phase === 'ready');
+  // Late orders, low stock, approvals waiting: pop up once each.
+  useModuleAlerts(phase === 'ready');
   // The listener finds this window by its title.
   useEffect(() => {
     document.title = assistantName;

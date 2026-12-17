@@ -4,6 +4,7 @@ import rehypeHighlight from 'rehype-highlight';
 import rehypeKatex from 'rehype-katex';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
+import { MATH_OPTIONS } from '../../lib/markdown-math-options';
 import 'katex/dist/katex.min.css';
 import { Copy, Check } from 'lucide-react';
 import { AudioPlayer } from './AudioPlayer';
@@ -177,7 +178,7 @@ export function MessageBubble({ message, isLive = false }: Props) {
       {cleanContent && (
         <div className="prose max-w-none">
           <ReactMarkdown
-            remarkPlugins={[remarkGfm, remarkMath]}
+            remarkPlugins={[remarkGfm, [remarkMath, MATH_OPTIONS]]}
             rehypePlugins={rehypePlugins}
             components={{
               ...autoDirComponents,

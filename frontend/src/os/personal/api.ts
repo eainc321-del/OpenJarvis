@@ -36,7 +36,7 @@ export interface AssistantSettings {
   };
 }
 
-async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+export async function personalCall<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const res = await apiFetch(`/v1/personal${path}`, {
     method,
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
@@ -60,6 +60,8 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
   }
   return data as T;
 }
+
+const call = personalCall;
 
 export const personalApi = {
   status: () => call<{ initialized: boolean; profile: Profile | null }>('/status'),

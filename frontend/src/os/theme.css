@@ -255,3 +255,9 @@ textarea.jos-input { height: auto; padding: 10px 12px; line-height: 1.5; }
   .jos-btn, .jos-input, .jos-nav-item { transition: none; }
 }
 }
+
+/* Pop-up alerts: readable secondary line on the dark panels. */
+[data-sonner-toaster] [data-sonner-toast] [data-description] {
+  color: var(--color-text-secondary) !important;
+  opacity: 1 !important;
+}

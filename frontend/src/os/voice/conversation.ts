@@ -6,6 +6,7 @@
 import { create } from 'zustand';
 import { apiFetch, transcribeAudio } from '../../lib/api';
 import { useProfile } from '../personal/profile';
+import { personalCall } from '../personal/api';
 import { useAppStore } from '../../lib/store';
 import { coreAudio, useCoreStore, type CoreState } from '../core/core-state';
 import { hasChatSender, sendChat, setSpokenReplies } from './bridge';
@@ -83,6 +84,35 @@ export function greetingText(now = new Date()): string {
   const part = h < 5 ? 'evening' : h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening';
   const who = addressAs.trim() || profile?.display_name.split(/\s+/)[0] || '';
   return `Good ${part}${who ? `, ${who}` : ''}. What can I do for you?`;
+}
+
+const BRIEFED_KEY = 'jos-briefed-on';
+
+/**
+ * The first time Alfred is woken each day, he follows the greeting with a
+ * short briefing from the modules that are on (e.g. the store). Empty when
+ * there is nothing to say, it was already given today, or it takes too long.
+ */
+export async function todaysBriefing(now = new Date(), waitMs = 5000): Promise<string> {
+  const day = now.toDateString();
+  try {
+    if (localStorage.getItem(BRIEFED_KEY) === day) return '';
+  } catch {
+    /* storage blocked: brief every time */
+  }
+  const timeout = new Promise<string>((resolve) => window.setTimeout(() => resolve(''), waitMs));
+  const fetchIt = personalCall<{ text: string }>('/briefing')
+    .then((r) => r.text.trim())
+    .catch(() => '');
+  const text = await Promise.race([fetchIt, timeout]);
+  if (text) {
+    try {
+      localStorage.setItem(BRIEFED_KEY, day);
+    } catch {
+      /* ignore */
+    }
+  }
+  return text;
 }
 
 export const useVoice = create<VoiceState>((set, get) => {
@@ -167,10 +197,22 @@ export const useVoice = create<VoiceState>((set, get) => {
   /** Say hello before listening. */
   async function greet(signal: AbortSignal): Promise<void> {
     const text = greetingText();
+    const news = todaysBriefing();
     set({ heard: '', said: text });
     const voice = new Speaker({ onLevel: level, onStart: () => !signal.aborted && phase('speaking') });
     speaker = voice;
-    voice.say(text);
+    // "Good morning, sir." [briefing] "What can I do for you?"
+    const ask = ' What can I do for you?';
+    const hello = text.endsWith(ask) ? text.slice(0, -ask.length) : text;
+    voice.say(hello);
+    const briefing = await news;
+    if (briefing && !signal.aborted) {
+      voice.say(briefing);
+      if (hello !== text) voice.say(ask.trim());
+      set({ said: `${hello} ${briefing}${hello !== text ? ask : ''}` });
+    } else if (hello !== text) {
+      voice.say(ask.trim());
+    }
     voice.end();
     await voice.finished();
     if (speaker === voice) speaker = null;
