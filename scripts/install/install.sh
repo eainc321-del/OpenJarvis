@@ -261,12 +261,29 @@ INSTALL_START_EPOCH="$(date +%s)"
 CURRENT_STAGE=""
 
 analytics_enabled() {
-    [[ "$ANALYTICS_ENABLED" -eq 1 ]]
+    [[ "$ANALYTICS_ENABLED" -eq 1 ]] && ! analytics_locked_off
+}
+
+# Same truthy values as openjarvis.analytics.identity.analytics_locked_off.
+analytics_locked_off() {
+    local value
+    for value in "${OPENJARVIS_DISABLE_ANALYTICS:-}" "${DO_NOT_TRACK:-}"; do
+        case "$(printf '%s' "$value" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" in
+            1|true|yes|on) return 0 ;;
+        esac
+    done
+    return 1
 }
 
 choose_analytics() {
     # The usual curl | bash entry point occupies stdin. Read a real
     # controlling terminal instead; EOF/unattended runs never consent.
+    # Deployment-wide lock: OPENJARVIS_DISABLE_ANALYTICS=1 or DO_NOT_TRACK=1
+    # turns analytics off and skips the prompt, even with --analytics.
+    if analytics_locked_off; then
+        ANALYTICS_ENABLED=0
+        return
+    fi
     case "$ANALYTICS_CHOICE" in
         --analytics) ANALYTICS_ENABLED=1; return ;;
         --no-analytics) return ;;

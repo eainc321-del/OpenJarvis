@@ -5,6 +5,7 @@ from __future__ import annotations
 import click
 import tomlkit
 
+from openjarvis.analytics.identity import analytics_locked_off
 from openjarvis.core.config import AnalyticsConfig
 
 
@@ -44,6 +45,10 @@ def ask_analytics_consent(host: str | None = None) -> bool:
 
 def apply_analytics_choice(content: str, choice: bool | None, *, prompt: bool) -> str:
     """Persist an explicit flag or terminal choice in generated/copied TOML."""
+    if analytics_locked_off():
+        # The deployment has locked analytics off: never prompt, and record
+        # an explicit "off" so later interactive tools do not ask either.
+        choice = False
     if choice is None:
         if not prompt or not click.get_text_stream("stdin").isatty():
             # Defaults are off. Preserve an explicitly supplied config in

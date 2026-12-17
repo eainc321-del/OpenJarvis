@@ -1,4 +1,4 @@
-import { fetchAnalyticsIdentity } from './analytics';
+import { analyticsDisabledAtBuild, fetchAnalyticsIdentity } from './analytics';
 
 const ANALYTICS_SEEN_KEY = 'openjarvis-analytics-choice-seen';
 
@@ -14,6 +14,7 @@ export function offerAnalyticsChoice({
   ready, sharingModalSeen, open, markSharingModalSeen,
 }: AnalyticsInvitation): (() => void) | undefined {
   if (!ready) return;
+  if (analyticsDisabledAtBuild()) return;
   if (!sharingModalSeen) {
     open();
     markSharingModalSeen();

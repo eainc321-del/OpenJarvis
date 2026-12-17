@@ -57,6 +57,20 @@ export interface AnalyticsIdentity {
   host: string;
   key: string;
   choice_recorded?: boolean;
+  /** The deployment has locked analytics off; never offer an opt-in. */
+  locked?: boolean;
+}
+
+/**
+ * Build-time kill switch. Set VITE_OPENJARVIS_DISABLE_ANALYTICS=1 to ship a
+ * build that never prompts for, initializes, or sends analytics. The
+ * backend has a matching runtime lock (OPENJARVIS_DISABLE_ANALYTICS).
+ */
+export function analyticsDisabledAtBuild(): boolean {
+  const value = (import.meta.env.VITE_OPENJARVIS_DISABLE_ANALYTICS ?? '')
+    .trim()
+    .toLowerCase();
+  return ['1', 'true', 'yes', 'on'].includes(value);
 }
 
 let initialized = false;
@@ -98,6 +112,7 @@ export async function saveAnalyticsPreference(enabled: boolean): Promise<void> {
  * Idempotent — safe to call multiple times.
  */
 export async function initAnalytics(force = false): Promise<void> {
+  if (analyticsDisabledAtBuild()) return;
   if (initialized && !force) return;
   const currentGeneration = ++generation;
   initialized = true; // claim the slot even on failure paths

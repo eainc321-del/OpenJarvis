@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, StrictBool
 from openjarvis.analytics.bridge import EventBridge
 from openjarvis.analytics.client import AnalyticsClient
 from openjarvis.analytics.identity import (
+    analytics_locked_off,
     get_or_create_anon_id,
     is_analytics_enabled,
 )
@@ -39,6 +40,10 @@ class AnalyticsIdentity(BaseModel):
     host: str
     key: str
     choice_recorded: bool = False
+    # True when the deployment has locked analytics off
+    # (OPENJARVIS_DISABLE_ANALYTICS / DO_NOT_TRACK). Clients must not offer
+    # an opt-in while this is set.
+    locked: bool = False
 
 
 class AnalyticsPreference(BaseModel):
@@ -60,6 +65,7 @@ def get_identity(request: Request) -> AnalyticsIdentity:
     can decide what to do; never throw.
     """
     cfg = getattr(request.app.state, "config", None) or load_config()
+    locked = analytics_locked_off()
     enabled = is_analytics_enabled(cfg.analytics)
     anon_id = get_or_create_anon_id(cfg.analytics.anon_id_path) if enabled else ""
     return AnalyticsIdentity(
@@ -67,7 +73,10 @@ def get_identity(request: Request) -> AnalyticsIdentity:
         anon_id=anon_id,
         host=cfg.analytics.host,
         key=cfg.analytics.key if enabled else "",
-        choice_recorded=cfg.analytics.choice_recorded,
+        # A locked deployment has made the choice for everyone, so clients
+        # should not show a consent dialog.
+        choice_recorded=cfg.analytics.choice_recorded or locked,
+        locked=locked,
     )
 
 
@@ -106,6 +115,11 @@ def configure_analytics(app: FastAPI, cfg: JarvisConfig) -> None:
 @router.post("/preference", response_model=AnalyticsIdentity)
 def set_preference(choice: AnalyticsPreference, request: Request) -> AnalyticsIdentity:
     """Persist an explicit UI choice and update analytics without restarting."""
+    if choice.enabled and analytics_locked_off():
+        raise HTTPException(
+            status_code=403,
+            detail="Analytics are disabled for this deployment.",
+        )
     with _preference_lock:
         cfg = getattr(request.app.state, "config", None) or load_config()
         path = cfg._config_path

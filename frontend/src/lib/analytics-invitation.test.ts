@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ fetchIdentity: vi.fn() }));
-vi.mock('./analytics', () => ({ fetchAnalyticsIdentity: mocks.fetchIdentity }));
+const mocks = vi.hoisted(() => ({ fetchIdentity: vi.fn(), disabledAtBuild: vi.fn() }));
+vi.mock('./analytics', () => ({
+  fetchAnalyticsIdentity: mocks.fetchIdentity,
+  analyticsDisabledAtBuild: mocks.disabledAtBuild,
+}));
 import { offerAnalyticsChoice } from './analytics-invitation';
 
 const seenKey = 'openjarvis-analytics-choice-seen';
@@ -9,6 +12,7 @@ let stored: Map<string, string>;
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.disabledAtBuild.mockReturnValue(false);
   stored = new Map();
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => stored.get(key) ?? null,
@@ -83,5 +87,18 @@ describe('analytics invitation after setup', () => {
     offerAnalyticsChoice({ ...request, ready: true });
     await vi.waitFor(() => expect(request.open).toHaveBeenCalledOnce());
     expect(stored.get(seenKey)).toBe('true');
+  });
+});
+
+describe('analytics invitation in a build with analytics disabled', () => {
+  it('never offers the dialog or asks the backend', () => {
+    mocks.disabledAtBuild.mockReturnValue(true);
+    for (const seen of [false, true]) {
+      const request = { ...invitation(seen), ready: true };
+      offerAnalyticsChoice(request);
+      expect(request.open).not.toHaveBeenCalled();
+      expect(request.markSharingModalSeen).not.toHaveBeenCalled();
+    }
+    expect(mocks.fetchIdentity).not.toHaveBeenCalled();
   });
 });

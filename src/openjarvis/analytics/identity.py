@@ -9,6 +9,7 @@ No email, no name, no hardware fingerprint — just an opaque UUID.
 
 from __future__ import annotations
 
+import os
 import uuid
 from pathlib import Path
 
@@ -44,6 +45,26 @@ def reset_anon_id(path: Path | str) -> str:
     return get_or_create_anon_id(p)
 
 
+_TRUTHY = {"1", "true", "yes", "on"}
+
+
+def analytics_locked_off() -> bool:
+    """Return True when the deployment forbids external analytics.
+
+    Set ``OPENJARVIS_DISABLE_ANALYTICS=1`` (or the cross-tool convention
+    ``DO_NOT_TRACK=1``) to turn analytics off for every user of this
+    installation. The lock overrides ``[analytics].enabled`` in config,
+    suppresses consent prompts, and refuses later opt-ins. Business and
+    multi-user deployments should always set it.
+    """
+    for name in ("OPENJARVIS_DISABLE_ANALYTICS", "DO_NOT_TRACK"):
+        if os.environ.get(name, "").strip().lower() in _TRUTHY:
+            return True
+    return False
+
+
 def is_analytics_enabled(cfg: AnalyticsConfig) -> bool:
-    """Return True if analytics is enabled in config."""
+    """Return True if analytics is enabled in config and not locked off."""
+    if analytics_locked_off():
+        return False
     return cfg.enabled
