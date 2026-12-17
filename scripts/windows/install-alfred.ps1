@@ -1,8 +1,10 @@
 # Installs Alfred (this OpenJarvis fork) for the person who runs it, on Windows 10/11.
 #
 #   - copies the app to %LOCALAPPDATA%\Alfred\app (no admin rights needed)
-#   - installs uv, Node.js and (optionally) Ollama with winget if missing
-#   - installs the Python packages and builds the app's screens
+#   - installs uv and (optionally) Ollama with winget if missing; Node.js too,
+#     but only when the app's screens aren't already built (the shared zip
+#     from the Releases page comes with them built)
+#   - installs the Python packages, and builds the screens if needed
 #   - starts the "Hey Alfred" listener now and every time you log in
 #   - puts an "Alfred" shortcut on the desktop
 #
@@ -51,6 +53,7 @@ if (-not (Test-Path (Join-Path $source "pyproject.toml"))) {
     throw "Run this from inside the downloaded Alfred folder (scripts\windows)."
 }
 $app = Join-Path $InstallDir "app"
+$prebuilt = Test-Path (Join-Path $source "src\openjarvis\server\static\index.html")
 
 Write-Host ""
 Write-Host "  Installing Alfred" -ForegroundColor White
@@ -67,9 +70,11 @@ if (-not (Have "uv")) {
     if (-not (Have "uv")) { throw "uv didn't install. Open a new PowerShell window and run this again." }
 }
 Note "uv ok"
-if (-not (Have "node")) { Winget-Install "OpenJS.NodeJS.LTS" "Node.js" }
-if (-not (Have "node")) { throw "Node.js didn't install. Restart the computer and run this again." }
-Note "Node.js ok"
+if (-not $prebuilt) {
+    if (-not (Have "node")) { Winget-Install "OpenJS.NodeJS.LTS" "Node.js" }
+    if (-not (Have "node")) { throw "Node.js didn't install. Restart the computer and run this again." }
+    Note "Node.js ok"
+}
 if (-not $NoOllama -and -not (Have "ollama")) {
     try { Winget-Install "Ollama.Ollama" "Ollama (free local AI)" } catch { Warn "Couldn't install Ollama: $_" }
 }
@@ -79,7 +84,7 @@ Step "Copying the app"
 if ($source -ne $app) {
     New-Item -ItemType Directory -Force -Path $app | Out-Null
     # /MIR keeps the copy identical; the excluded folders are left alone in both places.
-    robocopy $source $app /MIR /XD .git .venv node_modules static voice-samples /NFL /NDL /NJH /NJS /NP | Out-Null
+    robocopy $source $app /MIR /XD .git .venv node_modules voice-samples /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Copying the app failed (robocopy code $LASTEXITCODE)." }
     $global:LASTEXITCODE = 0
 }
@@ -99,11 +104,15 @@ $fetch = "import faster_whisper as fw; [fw.WhisperModel(m, device='cpu', compute
 if ($LASTEXITCODE -ne 0) { Warn "Couldn't download them now; Alfred will fetch them the first time it listens." }
 
 # 4. Screens ---------------------------------------------------------------------
-Step "Building the screens"
-Push-Location (Join-Path $app "frontend")
-Run "Installing the screen packages" { npx -y npm@11 ci --no-audit --no-fund }
-Run "Building the screens" { npm run build }
-Pop-Location
+if ($prebuilt) {
+    Note "The app's screens came ready-built."
+} else {
+    Step "Building the screens"
+    Push-Location (Join-Path $app "frontend")
+    Run "Installing the screen packages" { npx -y npm@11 ci --no-audit --no-fund }
+    Run "Building the screens" { npm run build }
+    Pop-Location
+}
 
 # 5. AI model ---------------------------------------------------------------------
 if (-not $NoOllama -and (Have "ollama")) {

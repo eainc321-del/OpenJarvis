@@ -12,14 +12,17 @@ These steps give one person their own private Alfred on their own Windows 10 or 
 
 ## Install
 
-1. Download this branch as a zip from GitHub: **Code → Download ZIP**.
-2. Right-click the zip, choose **Extract All…**, then open the extracted folder.
-3. Open `scripts`, then `windows`, and double-click **Install Alfred.cmd**.
+1. Download **Alfred-Windows.zip** from this link, which always gets the newest version:
+   https://github.com/eainc321-del/OpenJarvis/releases/latest/download/Alfred-Windows.zip
+2. Right-click the zip, choose **Extract All…**, then open the extracted **Alfred** folder.
+3. Double-click **Install Alfred.cmd**.
    - If Windows says "Windows protected your PC", click **More info → Run anyway**.
-   - The first install takes 10 to 30 minutes. It installs uv, Node.js and Ollama if you don't have them, then downloads about 2 GB.
+   - The first install takes 10 to 30 minutes. It installs uv and Ollama if you don't have them, then downloads about 2 GB.
    - It asks once for an Anthropic API key. Paste it, or press Enter to skip.
 4. When it finishes, Alfred opens in its own window and a round icon appears by the clock. You might need to click the **^** arrow to see it.
 5. Type your name when Alfred asks. Then go to **Assistant → Voice**, paste your ElevenLabs key and click **Save key**.
+
+(Working from a copy of the code instead of the zip? Run `scripts\windows\Install Alfred.cmd`. It also installs Node.js and builds the app's screens first.)
 
 You can delete the downloaded folder afterwards. The app lives in `%LOCALAPPDATA%\Alfred`, and your settings and chats live in `%USERPROFILE%\.openjarvis`.
 
@@ -48,11 +51,15 @@ Alfred only hears you while the PC is on, you are signed in and the screen is un
 
 ## Updating
 
-Download the newer zip and run **Install Alfred.cmd** again. Your settings and chats are kept.
+Download the zip again from the same link and run **Install Alfred.cmd** again. Your settings and chats are kept.
+
+## For the person sharing it
+
+To publish a new version, run `scripts/windows/make-share-zip.sh` on a committed tree. It builds `dist/Alfred-Windows.zip`. Upload that to a new GitHub release with the asset name `Alfred-Windows.zip`, and the link above serves it.
 
 ## Uninstalling
 
-Double-click **Uninstall Alfred.cmd** in the same folder. It removes the app, the startup entry and the desktop icon, and keeps your settings and chats. To remove those too, run this in PowerShell from the folder:
+Double-click **Uninstall Alfred.cmd** in the Alfred folder. It removes the app, the startup entry and the desktop icon, and keeps your settings and chats. To remove those too, run this in PowerShell from the folder:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\uninstall-alfred.ps1 -RemoveData
@@ -60,7 +67,7 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-alfred.ps1 -RemoveData
 
 ## Options for the installer
 
-Run these from PowerShell inside `scripts\windows`.
+Run these from PowerShell inside the Alfred folder's `scripts\windows`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install-alfred.ps1 -NoOllama      # skip the local AI model (use Claude only)
