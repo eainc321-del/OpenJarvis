@@ -866,6 +866,58 @@ BUILTIN_MODELS: List[ModelSpec] = [
             "url": "https://docs.anthropic.com/en/docs/about-claude/models",
         },
     ),
+    # Claude 5.5 generation. Thinking is adaptive and on by default; these
+    # models reject temperature/top_p (handled in engine/cloud.py).
+    ModelSpec(
+        model_id="claude-opus-5-5",
+        name="Claude Opus 5.5",
+        parameter_count_b=0.0,
+        context_length=1_000_000,
+        supported_engines=("cloud",),
+        provider="anthropic",
+        requires_api_key=True,
+        metadata={
+            "architecture": "proprietary",
+            "pricing_input": 4.00,
+            "pricing_output": 20.00,
+            "max_output_tokens": 128_000,
+            "url": "https://docs.anthropic.com/en/docs/about-claude/models",
+        },
+    ),
+    ModelSpec(
+        model_id="claude-sonnet-5-5",
+        name="Claude Sonnet 5.5",
+        parameter_count_b=0.0,
+        context_length=1_000_000,
+        supported_engines=("cloud",),
+        provider="anthropic",
+        requires_api_key=True,
+        metadata={
+            "architecture": "proprietary",
+            "pricing_input": 2.00,
+            "pricing_output": 10.00,
+            "max_output_tokens": 128_000,
+            "url": "https://docs.anthropic.com/en/docs/about-claude/models",
+        },
+    ),
+    ModelSpec(
+        model_id="claude-haiku-5-5",
+        name="Claude Haiku 5.5",
+        parameter_count_b=0.0,
+        context_length=1_000_000,
+        supported_engines=("cloud",),
+        provider="anthropic",
+        requires_api_key=True,
+        metadata={
+            "architecture": "proprietary",
+            "pricing_input": 0.10,
+            "pricing_output": 0.50,
+            # Rates above are for prompts up to 100K tokens;
+            # longer prompts are billed at $0.50 / $2.50.
+            "max_output_tokens": 128_000,
+            "url": "https://docs.anthropic.com/en/docs/about-claude/models",
+        },
+    ),
     # -----------------------------------------------------------------------
     # Cloud models — MiniMax
     # -----------------------------------------------------------------------

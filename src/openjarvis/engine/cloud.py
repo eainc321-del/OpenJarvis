@@ -40,6 +40,12 @@ PRICING: Dict[str, tuple[float, float]] = {
     "claude-opus-4-6": (5.00, 25.00),
     "claude-sonnet-4-6": (3.00, 15.00),
     "claude-haiku-4-5": (1.00, 5.00),
+    # Claude 5.5 generation (Anthropic first-party list prices, USD / 1M).
+    "claude-opus-5-5": (4.00, 20.00),
+    "claude-sonnet-5-5": (2.00, 10.00),
+    # Haiku 5.5 is tiered: these rates apply up to 100K prompt tokens;
+    # estimate_cost switches to _CLAUDE_HAIKU_5_5_LONG_CONTEXT_PRICING above.
+    "claude-haiku-5-5": (0.10, 0.50),
     "gemini-2.5-pro": (1.25, 10.00),
     "gemini-2.5-flash": (0.30, 2.50),
     "gemini-3-pro": (2.00, 12.00),
@@ -72,6 +78,8 @@ PRICING: Dict[str, tuple[float, float]] = {
 
 _MINIMAX_M3_LONG_CONTEXT_THRESHOLD = 512_000
 _MINIMAX_M3_LONG_CONTEXT_PRICING = (0.60, 2.40)
+_CLAUDE_HAIKU_5_5_LONG_CONTEXT_THRESHOLD = 100_000
+_CLAUDE_HAIKU_5_5_LONG_CONTEXT_PRICING = (0.50, 2.50)
 
 # Well-known model IDs per provider
 _OPENAI_MODELS = [
@@ -90,6 +98,9 @@ _ANTHROPIC_MODELS = [
     "claude-sonnet-4-6",
     "claude-haiku-4-5",
     "claude-haiku-4-5-20251001",
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-haiku-5-5",
 ]
 _ANTHROPIC_FIXED_SAMPLING_PREFIXES = (
     "claude-opus-4-7",
@@ -98,6 +109,17 @@ _ANTHROPIC_FIXED_SAMPLING_PREFIXES = (
     "claude-sonnet-5",
     "claude-fable-5",
     "claude-haiku-5-5",
+)
+# Models that reject a forced ``tool_choice`` (``any`` / ``tool``) with a 400.
+# Structured output on these uses ``output_config.format`` instead of the
+# forced ``json_output`` tool.
+_ANTHROPIC_NO_FORCED_TOOL_PREFIXES = (
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-fable-5-1",
+    "claude-fable-5-2",
+    "claude-mythos-5-1",
+    "claude-mythos-5-2",
 )
 _GOOGLE_MODELS = [
     "gemini-2.5-pro",
@@ -287,9 +309,35 @@ def estimate_cost(model: str, prompt_tokens: int, completion_tokens: int) -> flo
         and prompt_tokens > _MINIMAX_M3_LONG_CONTEXT_THRESHOLD
     ):
         prices = _MINIMAX_M3_LONG_CONTEXT_PRICING
+    if (
+        model.startswith("claude-haiku-5-5")
+        and prompt_tokens > _CLAUDE_HAIKU_5_5_LONG_CONTEXT_THRESHOLD
+    ):
+        prices = _CLAUDE_HAIKU_5_5_LONG_CONTEXT_PRICING
     input_cost = (prompt_tokens / 1_000_000) * prices[0]
     output_cost = (completion_tokens / 1_000_000) * prices[1]
     return input_cost + output_cost
+
+
+def _anthropic_output_schema(schema: Dict[str, Any]) -> Dict[str, Any]:
+    """Return a schema Anthropic structured output accepts.
+
+    Structured output requires every object schema to close its properties
+    (``additionalProperties: false``). Callers' schemas often omit it, so add
+    it to object nodes that leave it unset; an explicit value is kept.
+    """
+
+    def close(node: Any) -> Any:
+        if isinstance(node, dict):
+            out = {key: close(value) for key, value in node.items()}
+            if out.get("type") == "object" and "additionalProperties" not in out:
+                out["additionalProperties"] = False
+            return out
+        if isinstance(node, list):
+            return [close(item) for item in node]
+        return node
+
+    return close(schema)
 
 
 def _first_choice_or_raise(resp: Any, *, provider: str, model: str) -> Any:
@@ -783,7 +831,21 @@ class CloudEngine(InferenceEngine):
         if response_format is not None:
             from openjarvis.engine._stubs import ResponseFormat
 
-            if isinstance(response_format, ResponseFormat):
+            no_forced_tool = model.startswith(_ANTHROPIC_NO_FORCED_TOOL_PREFIXES)
+            if (
+                isinstance(response_format, ResponseFormat)
+                and no_forced_tool
+                and response_format.schema
+            ):
+                # These models 400 on a forced tool_choice. Native structured
+                # output returns the JSON as the text content instead.
+                create_kwargs["output_config"] = {
+                    "format": {
+                        "type": "json_schema",
+                        "schema": _anthropic_output_schema(response_format.schema),
+                    }
+                }
+            elif isinstance(response_format, ResponseFormat):
                 json_tool = {
                     "name": "json_output",
                     "description": "Output structured JSON response",
@@ -793,10 +855,14 @@ class CloudEngine(InferenceEngine):
                     create_kwargs["tools"] = [json_tool]
                 else:
                     create_kwargs["tools"].append(json_tool)
-                create_kwargs["tool_choice"] = {
-                    "type": "tool",
-                    "name": "json_output",
-                }
+                if not no_forced_tool:
+                    # Models in _ANTHROPIC_NO_FORCED_TOOL_PREFIXES 400 on a
+                    # forced choice; with no schema they get the tool offered
+                    # under the default "auto" choice instead.
+                    create_kwargs["tool_choice"] = {
+                        "type": "tool",
+                        "name": "json_output",
+                    }
 
         t0 = time.monotonic()
         resp = self._anthropic_client.messages.create(**create_kwargs)
