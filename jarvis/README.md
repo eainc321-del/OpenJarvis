@@ -1,0 +1,29 @@
+# Jarvis OS: fork workspace
+
+This folder holds the planning and decision records for turning this fork of
+OpenJarvis into a multi-user, multi-workspace AI operating system.
+
+| Document | Purpose |
+|---|---|
+| [`../JARVIS_MASTER_PLAN.md`](../JARVIS_MASTER_PLAN.md) | Architecture audit and phased roadmap |
+| [`UPSTREAM_SYNC.md`](UPSTREAM_SYNC.md) | How this fork stays mergeable with `open-jarvis/OpenJarvis` |
+| [`BASELINE.md`](BASELINE.md) | Test and CI baseline recorded in Phase 0 |
+| [`adr/`](adr/) | Architecture decision records (ADRs) |
+
+## Decision records
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](adr/0001-fork-and-upstream-strategy.md) | Fork layout and upstream strategy | Accepted |
+| [0002](adr/0002-external-analytics-off-for-business-deployments.md) | External analytics locked off for business deployments | Accepted |
+| [0003](adr/0003-tenancy-and-storage.md) | Tenancy model and storage | Proposed |
+| [0004](adr/0004-identity-provider.md) | Identity provider | Proposed: needs owner decision |
+| [0005](adr/0005-realtime-voice-transport.md) | Real-time voice transport | Proposed |
+| [0006](adr/0006-background-job-queue.md) | Background job queue | Proposed |
+
+**Status meanings:**
+- *Proposed:* the recommended direction, not yet approved.
+- *Accepted:* approved, and binding for new work.
+- *Superseded:* replaced by a later ADR, which is linked.
+
+ADRs are short and never edited after acceptance except to mark them superseded.

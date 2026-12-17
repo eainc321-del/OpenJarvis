@@ -1,0 +1,64 @@
+# Staying mergeable with upstream OpenJarvis
+
+This repository is a fork of
+[`open-jarvis/OpenJarvis`](https://github.com/open-jarvis/OpenJarvis). Upstream
+ships fixes and new engines, agents and connectors often. We want those
+improvements without painful merges, so the fork follows the rules below
+(see [ADR 0001](adr/0001-fork-and-upstream-strategy.md)).
+
+## Rules for new code
+
+1. **New features go in new packages.**
+   - Backend: `src/openjarvis/platform/` (identity, workspaces, policies, vault), `src/openjarvis/realtime/` (voice), `src/openjarvis/automations/`, `src/openjarvis/workspaces/` (business packs).
+   - Frontend: `frontend/src/os/` (new shell, design system, core).
+2. **Extend through registries, not by editing upstream classes.** Use `AgentRegistry`, `ToolRegistry`, `ConnectorRegistry`, `TTSRegistry`, `SpeechRegistry`, `MemoryRegistry`, and so on.
+3. **When an upstream file must change, keep the change small**, and mark it with a comment containing `jarvis-os:` so it is easy to find during merges:
+   ```python
+   # jarvis-os: forward workspace_id so stores can scope rows.
+   ```
+4. **Fixes that would help upstream too** (bug fixes, model catalog updates, security hardening) should be written so they could be offered upstream as a pull request unchanged.
+5. **Never reformat or reorder upstream files** in the same commit as a behaviour change.
+
+## Merging upstream (monthly, or when a needed fix lands)
+
+One-time setup in a local clone:
+
+```bash
+git remote add upstream https://github.com/open-jarvis/OpenJarvis.git
+```
+
+Each sync:
+
+```bash
+git fetch upstream
+git checkout -b sync/upstream-$(date +%Y-%m-%d) origin/main
+git merge --no-ff upstream/main
+```
+
+Resolve conflicts (search for `jarvis-os:` markers first), then run the checks below. Open a pull request into `main` titled `Sync upstream YYYY-MM-DD`.
+
+```bash
+uv sync --extra dev --extra framework-comparison --extra server --extra inference-cloud
+uv run maturin develop -m rust/crates/openjarvis-python/Cargo.toml
+uv run ruff check src/ tests/
+uv run pytest tests/ -n auto -q -m "not live and not cloud and not hub"
+(cd frontend && npm ci && npm test && npm run build)
+```
+
+Compare the result against [`BASELINE.md`](BASELINE.md); any new failure must be explained before merging.
+
+## Files this fork has changed in upstream code
+
+Keep this list current. It is the checklist for every upstream merge.
+
+| File | Change | Phase |
+|---|---|---|
+| `src/openjarvis/analytics/identity.py`, `analytics/__init__.py` | Deployment-wide analytics lock (`OPENJARVIS_DISABLE_ANALYTICS` / `DO_NOT_TRACK`) | 0 |
+| `src/openjarvis/server/analytics_routes.py` | Reports the lock; refuses opt-in while locked | 0 |
+| `src/openjarvis/cli/_analytics_consent.py` | Skips the consent prompt while locked | 0 |
+| `scripts/install/install.sh` | Installer honours the lock | 0 |
+| `frontend/src/lib/analytics.ts`, `analytics-invitation.ts`, `vite-env.d.ts` | Build flag `VITE_OPENJARVIS_DISABLE_ANALYTICS` | 0 |
+| `src/openjarvis/engine/cloud.py` | Claude 5.5 pricing and model list; structured output without forced `tool_choice` | 0 |
+| `src/openjarvis/intelligence/model_catalog.py` | Claude Opus/Sonnet/Haiku 5.5 entries | 0 |
+| `src/openjarvis/cli/_bootstrap.py` | Anthropic install default → `claude-opus-5-5` | 0 |
+| `desktop/` | Deleted (legacy duplicate of `frontend/src-tauri`, with a 74 MB binary) | 0 |

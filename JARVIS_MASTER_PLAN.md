@@ -646,6 +646,12 @@ Estimates assume one experienced full-stack developer working with AI assistance
 - Write architecture decision records for tenancy, voice transport, job queue and identity provider (Section 17).
 - **Exit:** CI green, decisions recorded, repository clean.
 
+> **Status: complete (2026-12-17).**
+> - **Analytics:** turned out to be opt-in already. Phase 0 added a deployment-wide lock instead (`OPENJARVIS_DISABLE_ANALYTICS` / `DO_NOT_TRACK`, plus the frontend build flag `VITE_OPENJARVIS_DISABLE_ANALYTICS`); see ADR 0002.
+> - **Models:** Claude Opus/Sonnet/Haiku 5.5 are added, with structured output fixed for models that reject a forced `tool_choice`.
+> - **Not done:** the OpenAI and Gemini catalogue entries were left as they are, because their current model IDs and prices haven't been verified.
+> - **Records:** ADRs are in `jarvis/adr/`, the baseline is in `jarvis/BASELINE.md`, and the upstream merge process is in `jarvis/UPSTREAM_SYNC.md`.
+
 ### Phase 1: Design system and new shell (2–3 weeks)
 
 - Single token set (Section 6.2) in `frontend/src/index.css`; remove the duplicate token system; replace hard-coded colours.
