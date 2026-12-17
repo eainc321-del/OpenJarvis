@@ -46,8 +46,9 @@ CATALOG: list[ModuleInfo] = [
     ModuleInfo(
         "markets",
         "Stocks and crypto",
-        "Watchlist, daily briefing, alerts and deep research. Research only.",
-        False,
+        "Watchlist, research, price alerts and your movers in the daily "
+        "briefing. Research only, no trading.",
+        True,
     ),
     ModuleInfo(
         "glucose",

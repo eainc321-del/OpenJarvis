@@ -22,6 +22,9 @@ from openjarvis.modules.approval_tools import (
     Heard,
 )
 from openjarvis.modules.approvals import ApprovalQueue
+from openjarvis.modules.markets.service import MarketsService
+from openjarvis.modules.markets.tools import TOOL_NAMES as MARKETS_TOOL_NAMES
+from openjarvis.modules.markets.tools import markets_tools
 from openjarvis.modules.registry import ModuleStore
 from openjarvis.modules.store.service import StoreService
 from openjarvis.modules.store.tools import (
@@ -36,7 +39,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_BRIEFING_TIME = "08:00"
 
-TOOL_NAMES = STORE_TOOL_NAMES | APPROVAL_TOOL_NAMES
+TOOL_NAMES = STORE_TOOL_NAMES | APPROVAL_TOOL_NAMES | MARKETS_TOOL_NAMES
 
 
 class ModuleRuntime:
@@ -46,12 +49,14 @@ class ModuleRuntime:
         modules: Optional[ModuleStore] = None,
         approvals: Optional[ApprovalQueue] = None,
         store: Optional[StoreService] = None,
+        markets: Optional[MarketsService] = None,
         clock=datetime.now,  # this computer's local time
     ) -> None:
         self.clock = clock
         self.modules = modules or ModuleStore()
         self.approvals = approvals or ApprovalQueue()
         self.store = store or StoreService(self.modules, secrets)
+        self.markets = markets or MarketsService(self.modules, secrets)
         # Alerts already shown, so each one pops up once.
         self._seen: set[str] = set()
         self._seen_lock = threading.Lock()
@@ -64,14 +69,23 @@ class ModuleRuntime:
     def store_active(self) -> bool:
         return self.modules.enabled("store") and self.store.connected()
 
+    def markets_active(self) -> bool:
+        return self.modules.enabled("markets")
+
+    def any_active(self) -> bool:
+        return self.store_active() or self.markets_active()
+
     def tools(self) -> list:
-        if not self.store_active():
-            return []
-        return [
-            *store_tools(self.store, self.approvals),
-            ApprovalsList(self.approvals),
-            ApprovalsDecide(self.approvals, self.heard),
-        ]
+        out: list = []
+        if self.store_active():
+            out += [
+                *store_tools(self.store, self.approvals),
+                ApprovalsList(self.approvals),
+                ApprovalsDecide(self.approvals, self.heard),
+            ]
+        if self.markets_active():
+            out += markets_tools(self.markets)
+        return out
 
     def _listen_to(self, agent: Any) -> None:
         """Note each message the owner sends before the agent answers it."""
@@ -113,20 +127,31 @@ class ModuleRuntime:
 
     def prompt_note(self) -> str:
         """What the assistant should know about the modules that are on."""
-        if not self.store_active():
-            return ""
-        name = self.store.settings()["shop_name"] or "the owner's shop"
-        return (
-            f"You look after the user's Shopify store, {name}. For questions "
-            "about sales, orders, shipping, stock, products or profit, use the "
-            "store_ tools rather than guessing, and quote their figures. You "
-            "cannot change the store yourself: price changes, stock changes, "
-            "discount codes and marking orders shipped are proposed with the "
-            "store_propose_ tools and wait in the Approvals inbox until the user "
-            "approves them. Say so plainly when you propose one. When the user "
-            "tells you to approve or reject something, use approvals_list and "
-            "approvals_decide."
-        )
+        notes = []
+        if self.store_active():
+            name = self.store.settings()["shop_name"] or "the owner's shop"
+            notes.append(
+                f"You look after the user's Shopify store, {name}. For questions "
+                "about sales, orders, shipping, stock, products or profit, use the "
+                "store_ tools rather than guessing, and quote their figures. You "
+                "cannot change the store yourself: price changes, stock changes, "
+                "discount codes and marking orders shipped are proposed with the "
+                "store_propose_ tools and wait in the Approvals inbox until the "
+                "user approves them. Say so plainly when you propose one. When the "
+                "user tells you to approve or reject something, use approvals_list "
+                "and approvals_decide."
+            )
+        if self.markets_active():
+            notes.append(
+                "You keep the user's stock and crypto watchlist. For prices and "
+                "research use the markets_ tools (and web_search for wider news), "
+                "and quote their figures with their dates. This is research only: "
+                "never tell the user to buy, sell or hold, never predict prices, "
+                "and present the facts for and against evenly. If asked what to "
+                "do, give the facts and say the decision is theirs. You cannot "
+                "trade."
+            )
+        return " ".join(notes)
 
     # -- alerts ----------------------------------------------------------------
 
@@ -147,6 +172,11 @@ class ModuleRuntime:
                 out.extend(self.store.alerts())
             except Exception as exc:  # noqa: BLE001 - shop unreachable
                 logger.info("Store alerts unavailable: %s", exc)
+        if self.markets_active():
+            try:
+                out.extend(self.markets.alerts())
+            except Exception as exc:  # noqa: BLE001 - data source down
+                logger.info("Market alerts unavailable: %s", exc)
         if not only_new:
             return out
         with self._seen_lock:
@@ -174,7 +204,7 @@ class ModuleRuntime:
     def _daily_briefing(self) -> Optional[dict]:
         """Once a day, at or after the chosen time (or when the PC comes on)."""
         when = self.briefing_time()
-        if not when or not self.store_active():
+        if not when or not self.any_active():
             return None
         now = self.clock()
         hour, minute = (int(x) for x in when.split(":"))
@@ -192,7 +222,7 @@ class ModuleRuntime:
             "id": f"briefing:{today}",
             "title": "Your morning briefing",
             "body": text,
-            "link": "/store",
+            "link": "/store" if self.store_active() else "/markets",
             "kind": "briefing",
         }
 
@@ -204,13 +234,18 @@ class ModuleRuntime:
             except Exception as exc:  # noqa: BLE001
                 logger.info("Store briefing unavailable: %s", exc)
                 parts.append("I couldn't reach the store just now.")
+        if self.markets_active():
+            try:
+                parts.append(self.markets.briefing())
+            except Exception as exc:  # noqa: BLE001
+                logger.info("Market briefing unavailable: %s", exc)
         pending = self.approvals.pending_count()
         if pending:
             parts.append(
                 f"{pending} {'thing is' if pending == 1 else 'things are'} "
                 "waiting for your approval."
             )
-        return " ".join(parts)
+        return " ".join(p for p in parts if p)
 
 
 def get_runtime(app) -> ModuleRuntime:

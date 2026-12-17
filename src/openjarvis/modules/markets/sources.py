@@ -1,0 +1,158 @@
+"""Where market data comes from.
+
+- Crypto: CoinGecko's public API (no key needed).
+- Stocks: Finnhub's free API (a free key from finnhub.io).
+
+Both are read-only. Alfred never places trades.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from datetime import date, timedelta
+from typing import Any, Optional
+
+import httpx
+
+TIMEOUT = 20.0
+COINGECKO = "https://api.coingecko.com/api/v3"
+FINNHUB = "https://finnhub.io/api/v1"
+
+
+class MarketDataError(RuntimeError):
+    pass
+
+
+def _get(http: httpx.Client, url: str, params: dict, headers: dict, who: str) -> Any:
+    try:
+        r = http.get(url, params=params, headers=headers)
+    except httpx.HTTPError as exc:
+        raise MarketDataError(f"Couldn't reach {who} ({exc}).") from exc
+    if r.status_code in (401, 403):
+        raise MarketDataError(f"{who} didn't accept the key.")
+    if r.status_code == 429:
+        raise MarketDataError(f"{who} says too many requests; try again in a minute.")
+    if r.status_code >= 400:
+        raise MarketDataError(f"{who} answered with an error ({r.status_code}).")
+    try:
+        return r.json()
+    except ValueError as exc:
+        raise MarketDataError(f"{who} sent something unreadable.") from exc
+
+
+class CoinGecko:
+    """Crypto prices, history and coin facts."""
+
+    def __init__(self, transport: Optional[httpx.BaseTransport] = None) -> None:
+        self._http = httpx.Client(timeout=TIMEOUT, transport=transport)
+
+    def _get(self, path: str, **params: Any) -> Any:
+        return _get(self._http, COINGECKO + path, params, {}, "CoinGecko")
+
+    def search(self, text: str) -> list[dict]:
+        """Coins matching ``text``, biggest first: [{id, symbol, name, rank}]."""
+        data = self._get("/search", query=text)
+        out = [
+            {
+                "id": c["id"],
+                "symbol": str(c.get("symbol", "")).upper(),
+                "name": c.get("name", ""),
+                "rank": c.get("market_cap_rank"),
+            }
+            for c in (data.get("coins") or [])
+        ]
+        return sorted(out, key=lambda c: c["rank"] or 10**9)
+
+    def markets(self, ids: list[str], currency: str = "usd") -> list[dict]:
+        if not ids:
+            return []
+        return self._get(
+            "/coins/markets",
+            vs_currency=currency,
+            ids=",".join(ids),
+            price_change_percentage="24h,7d,30d",
+            sparkline="true",
+        )
+
+    def coin(self, coin_id: str) -> dict:
+        return self._get(
+            f"/coins/{coin_id}",
+            localization="false",
+            tickers="false",
+            community_data="false",
+            developer_data="false",
+            sparkline="false",
+        )
+
+
+class Finnhub:
+    """Stock quotes, company facts, analyst views, earnings dates and news."""
+
+    def __init__(
+        self, api_key: str, transport: Optional[httpx.BaseTransport] = None
+    ) -> None:
+        if not api_key:
+            raise MarketDataError("Add a free Finnhub key to see stocks.")
+        self.api_key = api_key
+        self._http = httpx.Client(timeout=TIMEOUT, transport=transport)
+        self._lock = threading.Lock()
+        self._last = 0.0
+
+    def _get(self, path: str, **params: Any) -> Any:
+        # The free plan allows about one call a second in bursts; pace a little.
+        with self._lock:
+            wait = 0.05 - (time.monotonic() - self._last)
+            if wait > 0:
+                time.sleep(wait)
+            self._last = time.monotonic()
+        return _get(
+            self._http,
+            FINNHUB + path,
+            params,
+            {"X-Finnhub-Token": self.api_key},
+            "Finnhub",
+        )
+
+    def quote(self, symbol: str) -> dict:
+        """{c: price, d: change, dp: change %, h, l, o, pc: previous close, t}."""
+        return self._get("/quote", symbol=symbol)
+
+    def profile(self, symbol: str) -> dict:
+        return self._get("/stock/profile2", symbol=symbol)
+
+    def metrics(self, symbol: str) -> dict:
+        return (self._get("/stock/metric", symbol=symbol, metric="all") or {}).get(
+            "metric"
+        ) or {}
+
+    def recommendations(self, symbol: str) -> list[dict]:
+        return self._get("/stock/recommendation", symbol=symbol) or []
+
+    def earnings(self, symbol: str, today: date) -> list[dict]:
+        data = self._get(
+            "/calendar/earnings",
+            symbol=symbol,
+            **{
+                "from": today.isoformat(),
+                "to": (today + timedelta(days=120)).isoformat(),
+            },
+        )
+        return (data or {}).get("earningsCalendar") or []
+
+    def news(self, symbol: str, today: date, days: int = 7) -> list[dict]:
+        return (
+            self._get(
+                "/company-news",
+                symbol=symbol,
+                **{
+                    "from": (today - timedelta(days=days)).isoformat(),
+                    "to": today.isoformat(),
+                },
+            )
+            or []
+        )
+
+    def search(self, text: str) -> list[dict]:
+        data = self._get("/search", q=text)
+        return (data or {}).get("result") or []

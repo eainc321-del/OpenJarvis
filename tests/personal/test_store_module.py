@@ -10,9 +10,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openjarvis.core.types import ToolCall
+from openjarvis.modules.approval_tools import TOOL_NAMES as APPROVAL_TOOLS
 from openjarvis.modules.approvals import ApprovalQueue
 from openjarvis.modules.registry import ModuleStore
-from openjarvis.modules.runtime import TOOL_NAMES, ModuleRuntime
+from openjarvis.modules.runtime import ModuleRuntime
 from openjarvis.modules.store.service import StoreService
 from openjarvis.modules.store.shopify import (
     Credentials,
@@ -20,12 +21,15 @@ from openjarvis.modules.store.shopify import (
     ShopifyError,
     normalise_shop,
 )
+from openjarvis.modules.store.tools import TOOL_NAMES as STORE_TOOLS
 from openjarvis.personal.routes import router
 from openjarvis.personal.store import PersonalStore
 from openjarvis.tools._stubs import ToolExecutor
 from tests.personal.fake_shopify import SHOP, FakeShop, client_factory
 
 P = "/v1/personal"
+# The store brings its own tools and the approval ones.
+TOOL_NAMES = STORE_TOOLS | APPROVAL_TOOLS
 
 
 @pytest.fixture

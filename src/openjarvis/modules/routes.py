@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from openjarvis.modules.approvals import ApprovalError
+from openjarvis.modules.markets.sources import MarketDataError
 from openjarvis.modules.registry import module_info
 from openjarvis.modules.runtime import ModuleRuntime, get_runtime
 from openjarvis.modules.store.shopify import SCOPES, ShopifyError
@@ -211,6 +212,109 @@ def reject(item_id: str, rt: ModuleRuntime = Depends(runtime)) -> dict[str, Any]
         return rt.approvals.reject(item_id)
     except ApprovalError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+# -- markets ---------------------------------------------------------------------
+
+
+def _market_call(fn):
+    """Run a market-data call; turn source trouble into a readable 502."""
+    try:
+        return fn()
+    except MarketDataError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/markets/status")
+def markets_status(rt: ModuleRuntime = Depends(runtime)) -> dict[str, Any]:
+    m = rt.markets
+    return {
+        "enabled": rt.markets_active(),
+        "has_stock_key": m.has_stock_key(),
+        "move_alert": m.move_alert(),
+    }
+
+
+class MarketKeyBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    key: str = Field(default="", max_length=200)
+
+
+@router.put("/markets/key")
+def markets_key(
+    body: MarketKeyBody, rt: ModuleRuntime = Depends(runtime)
+) -> dict[str, Any]:
+    _market_call(lambda: rt.markets.set_stock_key(body.key))
+    return markets_status(rt)
+
+
+@router.get("/markets/watchlist")
+def markets_watchlist(rt: ModuleRuntime = Depends(runtime)) -> dict[str, Any]:
+    return {
+        "items": _market_call(rt.markets.quotes),
+        "rules": rt.markets.rules(),
+    }
+
+
+class WatchBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    symbol: str = Field(min_length=1, max_length=60)
+    kind: str = Field(default="", max_length=10)
+
+
+@router.post("/markets/watchlist")
+def markets_add(body: WatchBody, rt: ModuleRuntime = Depends(runtime)) -> dict:
+    entry = _market_call(lambda: rt.markets.add(body.symbol, body.kind))
+    return {"added": entry, **markets_watchlist(rt)}
+
+
+@router.delete("/markets/watchlist/{symbol}")
+def markets_remove(symbol: str, rt: ModuleRuntime = Depends(runtime)) -> dict:
+    if rt.markets.remove(symbol) is None:
+        raise HTTPException(status_code=404, detail="Not on the watchlist.")
+    return markets_watchlist(rt)
+
+
+@router.get("/markets/research/{symbol}")
+def markets_research(symbol: str, rt: ModuleRuntime = Depends(runtime)) -> dict:
+    return _market_call(lambda: rt.markets.research(symbol))
+
+
+class RuleBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    symbol: str = Field(min_length=1, max_length=60)
+    direction: str
+    price: float = Field(gt=0)
+
+
+@router.post("/markets/rules")
+def markets_add_rule(body: RuleBody, rt: ModuleRuntime = Depends(runtime)) -> dict:
+    _market_call(
+        lambda: rt.markets.add_rule(body.symbol, body.direction.lower(), body.price)
+    )
+    return {"rules": rt.markets.rules()}
+
+
+@router.delete("/markets/rules/{rule_id}")
+def markets_remove_rule(rule_id: str, rt: ModuleRuntime = Depends(runtime)) -> dict:
+    if not rt.markets.remove_rule(rule_id):
+        raise HTTPException(status_code=404, detail="No such alert.")
+    return {"rules": rt.markets.rules()}
+
+
+class MarketSettingsBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    move_alert: float = Field(ge=0, le=50)
+
+
+@router.put("/markets/settings")
+def markets_settings(
+    body: MarketSettingsBody, rt: ModuleRuntime = Depends(runtime)
+) -> dict[str, Any]:
+    rt.markets.set_move_alert(body.move_alert)
+    return markets_status(rt)
 
 
 # -- briefing and alerts ---------------------------------------------------------
