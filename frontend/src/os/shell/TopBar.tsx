@@ -39,7 +39,7 @@ export function TopBar({ apiReachable }: { apiReachable: boolean | null }) {
         <span
           className="flex items-center gap-2 h-8 px-3 rounded-full text-[13px]"
           style={{ border: '1px solid var(--color-border)', color: 'var(--color-text-secondary)' }}
-          title={apiReachable === false ? 'The OpenJarvis server is not reachable' : 'Connected to the OpenJarvis server'}
+          title={apiReachable === false ? 'The ALFRED server is not reachable' : 'Connected to the ALFRED server'}
         >
           <span
             className="jos-dot"

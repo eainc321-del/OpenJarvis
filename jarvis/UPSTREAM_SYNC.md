@@ -77,5 +77,6 @@ Keep this list current. It is the checklist for every upstream merge.
 | `frontend/src/lib/analytics-invitation.ts` | Server analytics lock also suppresses the first-run sharing dialog | 1 |
 | `src/openjarvis/server/app.py` | Starts the modules runtime (`openjarvis.modules.runtime.start_modules`) after the personal router | store |
 | `frontend/src/App.tsx` | Routes `/modules`, `/store`, `/approvals`, `/markets` | store, markets |
+| `frontend/index.html`, `frontend/vite.config.ts`, `frontend/src/components/Chat/InputArea.tsx` | User-facing name ALFRED (title, app manifest, message box placeholder) | alfred |
 | `frontend/src/components/Chat/MessageBubble.tsx` | Only `$$…$$` is maths (`singleDollarTextMath: false`), so prices show as written | store |
 | `frontend/src/lib/store.ts` | With no default model set, prefers a Claude model when one is listed (`preferredClaude`) | store |

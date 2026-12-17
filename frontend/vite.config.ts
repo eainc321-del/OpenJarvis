@@ -25,9 +25,9 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'OpenJarvis',
-        short_name: 'Jarvis',
-        description: 'On-device AI assistant',
+        name: 'ALFRED',
+        short_name: 'ALFRED',
+        description: 'Autonomous Life, Finance, Research & Executive Director',
         theme_color: '#090D12',
         background_color: '#090D12',
         display: 'standalone',

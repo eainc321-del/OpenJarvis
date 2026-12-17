@@ -1,5 +1,7 @@
 # JARVIS Master Plan
 
+> **Superseded as the working plan by [`ALFRED_MASTER_PLAN.md`](ALFRED_MASTER_PLAN.md) (2026-12-17).** Kept as the architecture audit of OpenJarvis (sections 2–3), cost reference (13) and security notes (14), which the ALFRED plan refers to.
+
 **Turning OpenJarvis into a premium, multi-user, modular AI operating system**
 
 | | |

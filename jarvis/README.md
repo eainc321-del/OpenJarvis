@@ -1,11 +1,12 @@
-# Jarvis OS: fork workspace
+# ALFRED: fork workspace
 
 This folder holds the planning and decision records for turning this fork of
 OpenJarvis into a multi-user, multi-workspace AI operating system.
 
 | Document | Purpose |
 |---|---|
-| [`../JARVIS_MASTER_PLAN.md`](../JARVIS_MASTER_PLAN.md) | Architecture audit and phased roadmap |
+| [`../ALFRED_MASTER_PLAN.md`](../ALFRED_MASTER_PLAN.md) | **Primary plan:** ALFRED vision, status, integrations, phased roadmap |
+| [`../JARVIS_MASTER_PLAN.md`](../JARVIS_MASTER_PLAN.md) | Original architecture audit of OpenJarvis (reference) |
 | [`UPSTREAM_SYNC.md`](UPSTREAM_SYNC.md) | How this fork stays mergeable with `open-jarvis/OpenJarvis` |
 | [`HOME_SETUP.md`](HOME_SETUP.md) | Checklist for setting up the owner's own Alfred and Shopify store at home |
 | [`PERSONAL_PLAN.md`](PERSONAL_PLAN.md) | The owner's personal modules: dropshipping, research, social, markets, glucose |

@@ -1,5 +1,7 @@
 # Alfred, personal edition: plan
 
+> The modules here are now part of the phased roadmap in [`../ALFRED_MASTER_PLAN.md`](../ALFRED_MASTER_PLAN.md) (section 10). This file keeps the module notes and progress log.
+
 The owner's own Alfred, on top of the family base install (ADR 0008). Everything here is a **module** that is off by default. The owner switches modules on in Settings → Modules, so family installs stay basic unless someone turns a module on. Data, keys and history stay on the owner's computer, like everything else.
 
 Decisions so far (owner, 2026-12-17):

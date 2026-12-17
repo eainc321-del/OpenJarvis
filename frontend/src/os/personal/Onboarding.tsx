@@ -31,7 +31,7 @@ export function OfflineScreen() {
     <Frame coreState="error">
       <div className="text-center">
         <h1 className="text-[24px] font-semibold tracking-tight" style={{ color: 'var(--color-text)' }}>
-          Can't reach the OpenJarvis server
+          Can't reach the ALFRED server
         </h1>
         <p className="mt-2 text-[15px]" style={{ color: 'var(--color-text-secondary)' }}>
           Start it with <code className="jos-mono text-[14px]">jarvis serve</code>, then try again.
@@ -73,7 +73,7 @@ export function SetupScreen() {
           Welcome. What should I call you?
         </h1>
         <p className="mt-2 text-[15px]" style={{ color: 'var(--color-text-secondary)' }}>
-          This copy of OpenJarvis is yours alone. Your chats, memory and settings stay on this computer.
+          This copy of ALFRED is yours alone. Your chats, memory and settings stay on this computer.
         </p>
       </div>
       <form onSubmit={submit} className="flex flex-col gap-3">
