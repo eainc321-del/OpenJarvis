@@ -1001,7 +1001,10 @@ speech_router = APIRouter(prefix="/v1/speech", tags=["speech"])
 @speech_router.post("/transcribe")
 async def transcribe_speech(request: Request):
     """Transcribe uploaded audio to text."""
-    backend = getattr(request.app.state, "speech_backend", None)
+    # jarvis-os: the owner's voice settings choose the backend.
+    from openjarvis.personal.voice import resolve_stt_backend
+
+    backend = resolve_stt_backend(request.app)
     if backend is None:
         raise HTTPException(status_code=501, detail="Speech backend not configured")
 
@@ -1052,7 +1055,9 @@ async def transcribe_speech(request: Request):
 @speech_router.get("/health")
 async def speech_health(request: Request):
     """Check if a speech backend is available."""
-    backend = getattr(request.app.state, "speech_backend", None)
+    from openjarvis.personal.voice import resolve_stt_backend  # jarvis-os
+
+    backend = resolve_stt_backend(request.app)
     if backend is None:
         return {"available": False, "reason": "No speech backend configured"}
     try:
@@ -1108,7 +1113,16 @@ async def _resolve_tts_backend(request: Request):
 
                 config = load_config()
 
-            preferred, _, _ = voice_preferences(config)
+            # jarvis-os: the owner's voice settings win over config.toml, and
+            # "local only" privacy rules out the cloud voices.
+            from openjarvis.personal.voice import tts_preferences
+
+            preferred, _, _, local_only = tts_preferences(
+                app, *voice_preferences(config)
+            )
+            skip = {"openai_tts", "cartesia", "elevenlabs"} if local_only else None
+            if skip:
+                return get_tts_backend(preferred, attempted=skip)
             return get_tts_backend(preferred)
 
         task = asyncio.create_task(asyncio.to_thread(discover))
@@ -1137,13 +1151,46 @@ def _tts_voice_and_speed(request: Request, backend) -> tuple[str, float]:
 
     config = getattr(request.app.state, "config", None)
     if config is None:
-        return "", 1.0
+        from openjarvis.core.config import JarvisConfig
 
-    preferred, voice_id, speed = voice_preferences(config)
+        config = JarvisConfig()
+
+    from openjarvis.personal.voice import tts_preferences  # jarvis-os
+
+    preferred, voice_id, speed, _ = tts_preferences(
+        request.app, *voice_preferences(config)
+    )
     active = getattr(backend, "backend_id", "")
     if active and active != preferred:
         voice_id = default_voice_for(active)
     return voice_id, speed
+
+
+async def _local_voice_fallback(request: Request, failed, text: str, speed: float):
+    """jarvis-os: synthesize *text* with the local voice after *failed* broke."""
+    from openjarvis.speech._tts_discovery import default_voice_for, get_tts_backend
+
+    local = "kokoro"
+    if getattr(failed, "backend_id", "") == local:
+        return None
+    backend = getattr(request.app.state, "tts_fallback", None)
+    if backend is None:
+        others = {"openai_tts", "cartesia", "elevenlabs"}
+        backend = await asyncio.to_thread(get_tts_backend, local, attempted=others)
+        if backend is None:
+            return None
+        request.app.state.tts_fallback = backend
+    try:
+        return await asyncio.to_thread(
+            backend.synthesize,
+            text,
+            voice_id=default_voice_for(local),
+            speed=speed,
+            output_format="wav",
+        )
+    except Exception:
+        logger.exception("Local voice fallback failed")
+        return None
 
 
 @speech_router.post("/synthesize")
@@ -1179,8 +1226,15 @@ async def synthesize_speech(request: Request, body: SpeechSynthesizeRequest):
             output_format="wav",
         )
     except Exception as exc:
-        logger.exception("Speech synthesis failed")
-        raise HTTPException(status_code=500, detail="Speech synthesis failed") from exc
+        # jarvis-os: a cloud voice can fail (no credit, bad key, network);
+        # answer with the local voice rather than going silent.
+        result = await _local_voice_fallback(request, backend, text, speed)
+        if result is None:
+            logger.exception("Speech synthesis failed")
+            raise HTTPException(
+                status_code=500, detail="Speech synthesis failed"
+            ) from exc
+        logger.warning("Voice output fell back to the local voice: %s", exc)
 
     return Response(
         content=result.audio,

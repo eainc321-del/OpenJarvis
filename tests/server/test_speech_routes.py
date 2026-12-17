@@ -15,6 +15,22 @@ from httpx import ASGITransport, AsyncClient  # noqa: E402
 from openjarvis.speech._stubs import TranscriptionResult  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _voice_settings_follow_config():
+    """jarvis-os: these tests cover config.toml voice choices, so the owner's
+    saved voice settings (which default to ElevenLabs) are set to "auto"."""
+    from openjarvis.personal.models import AssistantSettings
+    from openjarvis.personal.store import PersonalStore
+
+    store = PersonalStore()
+    settings = AssistantSettings()
+    settings.voice.tts_backend = "auto"
+    settings.voice.voice_id = ""
+    store.put_settings(settings)
+    yield
+    store.path.unlink(missing_ok=True)
+
+
 @pytest.fixture
 def mock_speech_backend():
     backend = MagicMock()

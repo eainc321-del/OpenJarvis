@@ -55,10 +55,11 @@ def test_bad_names_rejected(client, name):
 
 def test_settings_defaults_round_trip_and_validation(client):
     current = client.get("/v1/personal/settings").json()
-    assert current["applied"] is False
+    assert "voice" in current["applied"]
     settings = current["settings"]
     assert settings["personality"]["assistant_name"] == "Jarvis"
-    assert settings["voice"]["enabled"] is False
+    assert settings["voice"]["enabled"] is True
+    assert settings["voice"]["tts_backend"] == "elevenlabs"
 
     settings["personality"]["assistant_name"] = "Friday"
     settings["voice"]["tts_backend"] = "kokoro"

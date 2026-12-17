@@ -484,8 +484,13 @@ def create_app(
     app.include_router(analytics_router)
     # jarvis-os: the owner's private profile and assistant settings.
     from openjarvis.personal.routes import router as personal_router
+    from openjarvis.personal.voice import apply_saved_keys
 
     app.include_router(personal_router)
+    try:
+        apply_saved_keys(app)
+    except Exception:
+        logger.debug("Could not load saved voice keys", exc_info=True)
     include_all_routes(app)
 
     # Restore SendBlue channel bindings from database on startup

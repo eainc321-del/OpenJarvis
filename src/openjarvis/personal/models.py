@@ -31,13 +31,19 @@ class PersonalitySettings(_Strict):
     notes: str = Field(default="", max_length=4000)
 
 
+# The "Butler" voice: an original older-British-gentleman voice designed on
+# ElevenLabs for this project. It needs an ElevenLabs API key; without one, or
+# if ElevenLabs fails, speech falls back to the free local British voice.
+BUTLER_VOICE_ID = "PX2XsmX6lYdad797Q88G"
+
+
 class VoiceSettings(_Strict):
-    enabled: bool = False
+    enabled: bool = True
     stt_backend: Literal["auto", "faster-whisper", "openai", "deepgram"] = "auto"
     tts_backend: Literal["auto", "kokoro", "openai_tts", "cartesia", "elevenlabs"] = (
-        "auto"
+        "elevenlabs"
     )
-    voice_id: str = Field(default="", max_length=120)
+    voice_id: str = Field(default=BUTLER_VOICE_ID, max_length=120)
     speed: float = Field(default=1.0, ge=0.5, le=2.0)
     wake_word: bool = False
 

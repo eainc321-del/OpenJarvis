@@ -9,6 +9,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from openjarvis.personal.models import AssistantSettings
 from openjarvis.personal.store import PersonalStore
+from openjarvis.personal.voice import (
+    elevenlabs_key_status,
+    forget_voice_backends,
+    set_elevenlabs_key,
+    system_prompt,
+)
 
 router = APIRouter(prefix="/v1/personal", tags=["personal"])
 
@@ -44,13 +50,50 @@ def put_profile(
     return store.set_profile(body.display_name).model_dump()
 
 
+# Voice and personality take effect now; the AI provider settings are saved
+# for a later phase.
+_APPLIED = ["personality", "voice", "privacy.local_only_speech"]
+
+
 @router.get("/settings")
 def get_settings(store: PersonalStore = Depends(get_store)) -> dict[str, Any]:
-    return {"settings": store.get_settings().model_dump(), "applied": False}
+    return {"settings": store.get_settings().model_dump(), "applied": _APPLIED}
 
 
 @router.put("/settings")
 def put_settings(
-    body: AssistantSettings, store: PersonalStore = Depends(get_store)
+    body: AssistantSettings,
+    request: Request,
+    store: PersonalStore = Depends(get_store),
 ) -> dict[str, Any]:
-    return {"settings": store.put_settings(body).model_dump(), "applied": False}
+    saved = store.put_settings(body)
+    forget_voice_backends(request.app)
+    return {"settings": saved.model_dump(), "applied": _APPLIED}
+
+
+@router.get("/system-prompt")
+def get_system_prompt(
+    voice: bool = False, store: PersonalStore = Depends(get_store)
+) -> dict[str, str]:
+    """The personality, as instructions for the model."""
+    return {"prompt": system_prompt(store.get_settings(), voice=voice)}
+
+
+class KeyBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # Empty removes the saved key.
+    api_key: str = Field(default="", max_length=200)
+
+
+@router.get("/voice/elevenlabs")
+def elevenlabs_status(request: Request) -> dict[str, bool]:
+    return elevenlabs_key_status(request.app)
+
+
+@router.put("/voice/elevenlabs")
+def put_elevenlabs_key(body: KeyBody, request: Request) -> dict[str, bool]:
+    key = body.api_key.strip()
+    if key and any(not 33 <= ord(c) <= 126 for c in key):
+        raise HTTPException(422, "That doesn't look like an API key.")
+    set_elevenlabs_key(request.app, key)
+    return elevenlabs_key_status(request.app)

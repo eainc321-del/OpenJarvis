@@ -18,6 +18,8 @@ used, whatever the voice settings say.
 from __future__ import annotations
 
 import logging
+import os
+import re
 from dataclasses import replace
 from typing import Any, Optional
 
@@ -30,14 +32,18 @@ LOCAL_TTS = "kokoro"
 LOCAL_STT = "faster-whisper"
 
 
-def personal_settings(app: Any) -> AssistantSettings:
-    """Return the saved settings, or defaults when they can't be read."""
+def _store(app: Any) -> PersonalStore:
     store = getattr(app.state, "personal_store", None)
     if store is None:
         store = PersonalStore()
         app.state.personal_store = store
+    return store
+
+
+def personal_settings(app: Any) -> AssistantSettings:
+    """Return the saved settings, or defaults when they can't be read."""
     try:
-        return store.get_settings()
+        return _store(app).get_settings()
     except Exception:  # pragma: no cover - the store already falls back
         logger.debug("Could not read personal settings", exc_info=True)
         return AssistantSettings()
@@ -47,35 +53,31 @@ def _local_only(settings: AssistantSettings) -> bool:
     return settings.privacy.data_retention == "local_only"
 
 
+_KOKORO_VOICE = re.compile(r"^[a-z][fm]_[a-z]+$")
+
+
 def tts_preferences(
     app: Any, config_backend: str, config_voice: str, config_speed: float
 ) -> tuple[str, str, float, bool]:
-    """Return ``(backend, voice_id, speed, only_this_backend)`` for voice output.
+    """Return ``(backend, voice_id, speed, local_only)`` for voice output.
 
-    Values from config.toml are used where the owner left a setting on
-    "auto" or blank. ``only_this_backend`` is true when cloud services are
-    ruled out, so discovery must not fall back to them.
+    config.toml fills in a setting the owner left on "auto" or blank.
+    ``local_only`` is true when the privacy setting rules out cloud services,
+    so discovery must not fall back to them.
     """
-    voice = personal_settings(app).voice
-    if _local_only(personal_settings(app)):
-        backend = LOCAL_TTS
-        same = (voice.tts_backend in ("auto", LOCAL_TTS)) and (
-            config_backend == LOCAL_TTS or voice.tts_backend == LOCAL_TTS
-        )
-        voice_id = (voice.voice_id or config_voice) if same else ""
-        return backend, voice_id, voice.speed, True
+    settings = personal_settings(app)
+    voice = settings.voice
+    local_only = _local_only(settings)
 
-    if voice.tts_backend != "auto":
-        backend = voice.tts_backend
-        # A voice from config.toml belongs to the config's backend only.
-        voice_id = voice.voice_id or (
-            config_voice if backend == config_backend else ""
-        )
-    else:
-        backend = config_backend
-        voice_id = voice.voice_id or config_voice
+    backend = voice.tts_backend if voice.tts_backend != "auto" else config_backend
+    if local_only:
+        backend = LOCAL_TTS
+    # A voice ID only means something to the backend it was made for.
+    voice_id = voice.voice_id or (config_voice if backend == config_backend else "")
+    if backend == LOCAL_TTS and not _KOKORO_VOICE.match(voice_id):
+        voice_id = ""
     speed = voice.speed if voice.speed != 1.0 else config_speed
-    return backend, voice_id, speed, False
+    return backend, voice_id, speed, local_only
 
 
 def resolve_stt_backend(app: Any) -> Optional[Any]:
@@ -117,7 +119,45 @@ def forget_voice_backends(app: Any) -> None:
     """Drop cached speech backends so new settings apply on the next request."""
     app.state.tts_resolved = False
     app.state.tts_backend = None
+    app.state.tts_fallback = None
     app.state.stt_checked = None
+
+
+ELEVENLABS_KEY = "elevenlabs_api_key"
+_ENV_KEY = "ELEVENLABS_API_KEY"
+
+
+def elevenlabs_key_status(app: Any) -> dict[str, bool]:
+    """Say whether an ElevenLabs key is set, and where from. Never the key."""
+    from_env = bool(os.environ.get(_ENV_KEY)) and not getattr(
+        app.state, "elevenlabs_key_from_store", False
+    )
+    saved = bool(_store(app).get_secret(ELEVENLABS_KEY))
+    return {"configured": from_env or saved, "from_environment": from_env}
+
+
+def apply_saved_keys(app: Any) -> None:
+    """Make a key saved on the Assistant page visible to the speech backends.
+
+    A key already set in the environment wins: whoever started the server
+    chose it deliberately.
+    """
+    key = _store(app).get_secret(ELEVENLABS_KEY)
+    owned = getattr(app.state, "elevenlabs_key_from_store", False)
+    if os.environ.get(_ENV_KEY) and not owned:
+        return
+    if key:
+        os.environ[_ENV_KEY] = key
+        app.state.elevenlabs_key_from_store = True
+    elif owned:
+        os.environ.pop(_ENV_KEY, None)
+        app.state.elevenlabs_key_from_store = False
+
+
+def set_elevenlabs_key(app: Any, key: str) -> None:
+    _store(app).set_secret(ELEVENLABS_KEY, key.strip())
+    apply_saved_keys(app)
+    forget_voice_backends(app)
 
 
 _FORMALITY = {
@@ -157,6 +197,9 @@ def system_prompt(settings: AssistantSettings, *, voice: bool = False) -> str:
 
 
 __all__ = [
+    "apply_saved_keys",
+    "elevenlabs_key_status",
+    "set_elevenlabs_key",
     "forget_voice_backends",
     "personal_settings",
     "resolve_stt_backend",
