@@ -7,6 +7,7 @@ OpenJarvis into a multi-user, multi-workspace AI operating system.
 |---|---|
 | [`../JARVIS_MASTER_PLAN.md`](../JARVIS_MASTER_PLAN.md) | Architecture audit and phased roadmap |
 | [`UPSTREAM_SYNC.md`](UPSTREAM_SYNC.md) | How this fork stays mergeable with `open-jarvis/OpenJarvis` |
+| [`PERSONAL_PLAN.md`](PERSONAL_PLAN.md) | The owner's personal modules: dropshipping, research, social, markets, glucose |
 | [`BASELINE.md`](BASELINE.md) | Test and CI baseline recorded in Phase 0 |
 | [`adr/`](adr/) | Architecture decision records (ADRs) |
 
