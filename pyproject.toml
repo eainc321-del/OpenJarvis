@@ -58,7 +58,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # ALFRED: keys in Windows Credential Manager (see personal/secrets.py).
-alfred = ["keyring>=25; sys_platform == 'win32'"]
+alfred = ["keyring>=25; sys_platform == 'win32'", "cryptography>=43"]
 # Set a security floor in wheel metadata for extras that already depend on
 # Setuptools transitively, including speech and desktop.
 dev = [

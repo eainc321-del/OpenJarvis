@@ -91,7 +91,7 @@ export function CostsPage() {
               </select>
             </Row>
           ))}
-          <p className="mt-2 text-[13px]" style={{ color: 'var(--color-text-tertiary)' }}>Health questions will go to a local model once the Health module arrives (phase C).</p>
+          <p className="mt-2 text-[13px]" style={{ color: 'var(--color-text-tertiary)' }}>Health questions go to a local model when Health is set to stay private (the default, on the Health page). They aren't counted here.</p>
         </Panel>
 
         <Panel title="Limits">

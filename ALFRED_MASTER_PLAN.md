@@ -51,7 +51,7 @@ Hard lines that hold in every phase:
 
 ## 2. Where we are today
 
-Status after Phase B (branch `claude/tender-davinci-3kbs1l`, ADRs 0013 and 0014). Three labels are used throughout:
+Status after Phase C (branch `claude/tender-davinci-3kbs1l`, ADRs 0013, 0014 and 0015). Three labels are used throughout:
 - **Built:** works end to end and is tested.
 - **Demo:** visual or sample behaviour, not connected to real data.
 - **Planned:** not started.
@@ -73,7 +73,7 @@ Status after Phase B (branch `claude/tender-davinci-3kbs1l`, ADRs 0013 and 0014)
 | Modules switchboard, approvals inbox, alerts, daily briefing pop-up | Built | ADR 0011. |
 | E-commerce: one Shopify store | Built | Sales, orders to ship, returns, stock, margins; price, stock, discount and fulfilment changes through approvals; approve by voice. |
 | Markets: watchlist, research, alerts | Built | ADR 0012. Crypto (CoinGecko, no key), stocks (Finnhub free key). Research only. |
-| Glucose, fitness log | Planned | Phase C. |
+| Glucose, fitness log | Built, needs setup | Phase C, ADR 0015. Read-only: LibreLinkUp follower login, optional Nightscout, LibreView CSV import. Time in range, GMI, CV, patterns, training correlation, logs, reports, backup alerts. Encrypted at rest; health questions use a local model by default; no dose advice. |
 | Email, WhatsApp, content research | Planned | Phases D–F. |
 | Goals by horizon, "what should I do today?" plan with reasons and sources | Built | Phase B, ADR 0014. Ranked by fixed rules; changes explained. |
 | Morning, evening and weekly briefings | Built | Phase B. Written and spoken, a section per department with its source. |
@@ -86,7 +86,7 @@ Status after Phase B (branch `claude/tender-davinci-3kbs1l`, ADRs 0013 and 0014)
 | Multi-user workspaces on one server | Planned | Phase H (see section 5). Workspaces inside one install are built (Phase A). |
 | Windows installer and shareable zip | Built | `scripts/windows/`, `jarvis/HOME_SETUP.md`. |
 
-Test baseline: 803 Python tests in the personal, server and analytics suites, 184 frontend tests, plus the upstream suite (10,239 at Phase 0, see `jarvis/BASELINE.md`).
+Test baseline: 850 Python tests in the personal, server and analytics suites, 186 frontend tests, plus the upstream suite (10,239 at Phase 0, see `jarvis/BASELINE.md`).
 
 ---
 

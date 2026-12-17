@@ -562,3 +562,7 @@ def check_integration(
 from openjarvis.modules.executive.routes import router as executive_router  # noqa: E402
 
 router.include_router(executive_router)
+
+from openjarvis.modules.health.routes import router as health_router  # noqa: E402
+
+router.include_router(health_router)

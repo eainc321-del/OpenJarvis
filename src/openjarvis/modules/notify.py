@@ -51,6 +51,14 @@ CATEGORIES: tuple[Category, ...] = (
     Category("store.low", "Low stock", "medium", "store"),
     Category("markets.rule", "Your price alerts", "high", "markets"),
     Category("markets.move", "Big daily moves", "medium", "markets"),
+    Category(
+        "health.low", "Glucose below your alert (backup to Libre)", "critical", "health"
+    ),
+    Category(
+        "health.fall", "Glucose falling fast (backup to Libre)", "critical", "health"
+    ),
+    Category("health.high", "Glucose above your alert", "high", "health"),
+    Category("health.stale", "No new glucose readings", "medium", "health"),
 )
 _BY_ID = {c.id: c for c in CATEGORIES}
 
@@ -209,6 +217,9 @@ class NotificationCenter:
             # Forget alerts seen more than a day ago, so they can come back.
             cutoff = (now - REPEAT_AFTER).isoformat()
             seen = {k: v for k, v in seen.items() if v > cutoff}
+            # Alerts with a "stored_body" (health) keep their figures out of
+            # the file: the pop-up shows the real text, the list the stored one.
+            shown: dict[str, str] = {}
             for alert in alerts:
                 if alert["id"] in seen:
                     continue
@@ -217,6 +228,10 @@ class NotificationCenter:
                 pr = self.priority(cat)
                 if pr == "off":
                     continue
+                alert = dict(alert)
+                if "stored_body" in alert:
+                    shown[alert["id"]] = alert.get("body", "")
+                    alert["body"] = alert.pop("stored_body")
                 items.append(
                     {
                         **alert,
@@ -243,7 +258,9 @@ class NotificationCenter:
                 item["popped_at"] = now.isoformat()
                 if not critical:
                     popped_today += 1
-                pops.append(item)
+                pops.append(
+                    {**item, "body": shown[item["id"]]} if item["id"] in shown else item
+                )
             data["items"] = items[-KEEP:]
             data["seen"] = seen
             self._write(data)

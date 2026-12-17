@@ -209,10 +209,26 @@ class Executive:
             "sections": sections,
             "spoken": _spoken(kind, now, sections),
         }
+        # Health stays in the encrypted health store: saved copies say where.
+        kept = [
+            {**s, "text": PRIVATE_NOTE} if s.get("private") else s for s in sections
+        ]
+        b["stored_spoken"] = _spoken(kind, now, kept)
         if save:
-            JsonFile(self.home / "briefings" / f"{b['day']}-{kind}.json", {}).write(b)
+            JsonFile(self.home / "briefings" / f"{b['day']}-{kind}.json", {}).write(
+                {**b, "sections": kept, "spoken": b["stored_spoken"]}
+            )
             self._prune_briefings(now)
         return b
+
+    def health_shareable(self) -> bool:
+        """May health sections go to the model answering right now?"""
+        from openjarvis.modules.workspaces import PERSONAL
+
+        try:
+            return not self.mgr.runtime(PERSONAL).health_gate()
+        except Exception:  # noqa: BLE001
+            return False
 
     def briefings(self, limit: int = 30) -> list[dict]:
         folder = self.home / "briefings"
@@ -288,6 +304,23 @@ class Executive:
                     "source": "CoinGecko / Finnhub",
                 }
             )
+        if rt.health_active():
+            try:
+                text = rt.health.briefing(kind)
+            except Exception as exc:  # noqa: BLE001
+                logger.info("Briefing: health unavailable: %s", exc)
+                text = "Glucose couldn't be read just now."
+            if text:
+                out.append(
+                    {
+                        "title": "Health",
+                        "text": text,
+                        "source": rt.health.status()["source_name"]
+                        or "Your health log",
+                        # Kept out of saved files and cloud models (ADR 0015).
+                        "private": True,
+                    }
+                )
         return out
 
     def _calendar_section(self, day, label: str) -> Optional[dict]:
@@ -503,6 +536,7 @@ class Executive:
                     "id": f"briefing:{k}:{today}",
                     "title": b["title"],
                     "body": b["spoken"],
+                    "stored_body": b["stored_spoken"],
                     "link": "/executive",
                     "kind": "briefing",
                     "category": "briefing",
@@ -538,6 +572,9 @@ class Executive:
                 + "."
             )
         return " ".join(notes)
+
+
+PRIVATE_NOTE = "Your health figures are on the Health page."
 
 
 def _spoken(kind: str, now: datetime, sections: list[dict]) -> str:

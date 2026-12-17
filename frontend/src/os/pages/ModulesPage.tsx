@@ -13,7 +13,7 @@ const ICONS: Record<string, LucideIcon> = {
   research: Search,
   social: Megaphone,
   markets: CandlestickChart,
-  glucose: Droplet,
+  health: Droplet,
 };
 
 export function ModulesPage() {

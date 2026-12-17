@@ -71,6 +71,24 @@ def _cost(model: str, prompt: int, completion: int) -> float:
         return 0.0
 
 
+def _user_texts(messages, n: int = 2) -> list[str]:
+    """The owner's last ``n`` messages, newest first."""
+    out: list[str] = []
+    for m in reversed(list(messages or [])):
+        role = getattr(m, "role", None) or (
+            m.get("role") if isinstance(m, dict) else ""
+        )
+        if getattr(role, "value", role) != "user":
+            continue
+        content = getattr(m, "content", None)
+        if content is None and isinstance(m, dict):
+            content = m.get("content")
+        out.append(content if isinstance(content, str) else str(content or ""))
+        if len(out) >= n:
+            break
+    return out
+
+
 def _text(messages) -> tuple[str, int]:
     """(last user message, characters in the whole prompt)."""
     last, total = "", 0
@@ -93,6 +111,10 @@ class BudgetReached(RuntimeError):
     pass
 
 
+class Refused(RuntimeError):
+    """A fixed answer given instead of calling any model (e.g. dose questions)."""
+
+
 class ModelRouter:
     def __init__(
         self,
@@ -107,6 +129,11 @@ class ModelRouter:
         self.folder = self.home / "usage"
         self._lock = threading.RLock()
         self.workspace: Callable[[], str] = lambda: ""
+        # Safety: a fixed answer for questions no model should answer.
+        self.guard: Callable[[str], Optional[str]] = lambda text: None
+        # Health questions go to a local model when the owner chose that.
+        self.health_model: Callable[[list[str]], Optional[str]] = lambda t: None
+        self.last_task = ""  # what the latest call was routed as
 
     # -- settings -----------------------------------------------------------------
 
@@ -189,7 +216,7 @@ class ModelRouter:
         estimated: bool,
         note: str = "",
     ) -> Optional[dict]:
-        if task == "local":
+        if task in ("local", "health"):
             return None  # local models cost nothing; not kept
         now = self.clock()
         entry = {
@@ -298,6 +325,20 @@ class ModelRouter:
 
     def choose(self, messages, model: str, kwargs: dict) -> tuple[str, str]:
         """(model to use, task). Raises BudgetReached when nothing may answer."""
+        texts = _user_texts(messages)
+        refusal = self.guard(texts[0] if texts else "")
+        if refusal:
+            self.last_task = "refused"
+            raise Refused(refusal)
+        local = self.health_model(texts) if is_claude(model) else None
+        if local:
+            self.last_task = "health"
+            return local, "health"
+        model, task = self._choose(messages, model, kwargs)
+        self.last_task = task
+        return model, task
+
+    def _choose(self, messages, model: str, kwargs: dict) -> tuple[str, str]:
         s = self.settings()
         task = "chat"
         if is_claude(model):
@@ -360,9 +401,14 @@ class ModelRouter:
         def generate(messages, *, model: str = "", **kwargs: Any):
             try:
                 use, task = router.choose(messages, model, kwargs)
-            except BudgetReached as exc:
+            except (BudgetReached, Refused) as exc:
+                text = (
+                    str(exc)
+                    if isinstance(exc, Refused)
+                    else router.blocked_text(str(exc))
+                )
                 return {
-                    "content": router.blocked_text(str(exc)),
+                    "content": text,
                     "usage": {
                         "prompt_tokens": 0,
                         "completion_tokens": 0,
@@ -388,8 +434,12 @@ class ModelRouter:
             async def run(messages, *, model: str = "", **kwargs: Any) -> AsyncIterator:
                 try:
                     use, task = router.choose(messages, model, kwargs)
-                except BudgetReached as exc:
-                    text = router.blocked_text(str(exc))
+                except (BudgetReached, Refused) as exc:
+                    text = (
+                        str(exc)
+                        if isinstance(exc, Refused)
+                        else router.blocked_text(str(exc))
+                    )
                     if name == "stream":
                         yield text
                     else:

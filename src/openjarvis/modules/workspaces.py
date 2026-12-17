@@ -129,6 +129,30 @@ class WorkspaceManager:
         )
         self.router.workspace = lambda: self.active().id
         self.executive.spend = self.router.week_text
+        self.router.guard = _dose_guard
+        self.router.health_model = self._health_model
+
+    def _health_model(self, texts: list[str]) -> Optional[str]:
+        """The local model for a health question, when the owner keeps health local."""
+        from openjarvis.modules.health.safety import about_health
+
+        if not texts or self.active().id != PERSONAL:
+            return None
+        try:
+            rt = self.runtime(PERSONAL)
+        except Exception:  # noqa: BLE001
+            return None
+        if not getattr(rt, "health_active", lambda: False)():
+            return None
+        s = rt.health.settings()
+        if s["ai"] != "local":
+            return None
+        follow_up = (
+            len(texts) > 1 and len(texts[0].split()) <= 8 and about_health(texts[1])
+        )
+        if not (about_health(texts[0]) or follow_up):
+            return None
+        return s["local_model"] or self.router.settings()["fallback"] or None
 
     # -- the file -------------------------------------------------------------
 
@@ -319,6 +343,7 @@ class WorkspaceManager:
                     rt = ModuleRuntime(
                         secrets, modules=modules, approvals=approvals, workspace=ws
                     )
+                rt.model_task = lambda: self.router.last_task
                 self._runtimes[ws.id] = rt
             return rt
 
@@ -500,6 +525,7 @@ class WorkspaceManager:
             "id": f"briefing:{today}",
             "title": "Your morning briefing",
             "body": text,
+            "stored_body": b["stored_spoken"],
             "link": "/",
             "kind": "briefing",
             "category": "briefing",
@@ -516,6 +542,13 @@ class WorkspaceManager:
             "pending": rt.approvals.pending_count(),
             "keys_kept_in": self._secrets(ws.id).box.where,
         }
+
+
+def _dose_guard(text: str) -> Optional[str]:
+    """A fixed refusal for dose questions, before any model sees them."""
+    from openjarvis.modules.health.safety import REFUSAL, dose_question
+
+    return REFUSAL if dose_question(text) else None
 
 
 def _new_id(name: str) -> str:

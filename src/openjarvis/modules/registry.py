@@ -62,10 +62,12 @@ CATALOG: list[ModuleInfo] = [
         "personal",
     ),
     ModuleInfo(
-        "glucose",
-        "Blood sugar",
-        "FreeStyle Libre readings, trends and your own high and low alerts.",
-        False,
+        "health",
+        "Health",
+        "FreeStyle Libre glucose with its age and trend, time in range, "
+        "patterns, and a log of meals, training, sleep and weight. Read-only; "
+        "not a medical device; never gives doses.",
+        True,
         "personal",
     ),
 ]

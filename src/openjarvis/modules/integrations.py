@@ -124,19 +124,19 @@ CATALOGUE: tuple[Capability, ...] = (
         writes="None (read-only by design)",
         auth="LibreLinkUp follower login",
         cost="Free",
-        notes="Unofficial: Abbott can change or block it. Not a medical device.",
-        phase="C",
+        notes="Unofficial: Abbott can change or block it. Asked once a minute "
+        "at most. Not a medical device.",
     ),
     Capability(
         "nightscout",
         "Nightscout",
         "Health",
         "personal",
-        reads="Glucose history",
+        reads="Glucose readings and history",
         writes="None",
-        auth="API secret",
-        cost="Hosting about $0–12 a month",
-        phase="C",
+        auth="A read-only access token from your Nightscout site",
+        cost="Optional; hosting about $0–12 a month",
+        notes="Instead of LibreLinkUp, for owners who already run Nightscout.",
     ),
     Capability(
         "gmail",
@@ -257,6 +257,10 @@ def classify(message: str) -> str:
         "key" in text
         and any(w in text for w in ("accept", "refused", "invalid"))
         or "client id and secret" in text
+        or (
+            any(w in text for w in ("login", "token", "password"))
+            and any(w in text for w in ("refused", "invalid"))
+        )
         or "missing some access" in text
     ):
         return AUTH_REQUIRED
@@ -392,6 +396,28 @@ def status_for(cap: Capability, rt, personal_store=None, calendar=None) -> dict:
                 "message": "Add a free Finnhub key on the Markets page to see stocks.",
             }
         return _from_health(cap.id, "Ready; not called yet.")
+    if cap.id in ("librelinkup", "nightscout"):
+        health = getattr(rt, "health", None)
+        if health is None or not rt.on("health"):
+            return {
+                "status": DISCONNECTED,
+                "message": "The Health module is off.",
+                "off": True,
+            }
+        if health.source() != cap.id or not health.connected():
+            other = "nightscout" if cap.id == "librelinkup" else "librelinkup"
+            if health.source() == other and health.connected():
+                return {
+                    "status": DISCONNECTED,
+                    "message": "Not used: glucose comes from "
+                    f"{BY_ID[other].name}.",
+                    "off": True,
+                }
+            return {
+                "status": CONFIG_REQUIRED,
+                "message": "Connect it on the Health page.",
+            }
+        return _from_health(cap.id, "Connected; not read yet.")
     if cap.id == "google_calendar":
         if calendar is None or not calendar.connected():
             return {
@@ -461,6 +487,11 @@ def _probe(cap_id: str, rt, calendar=None):
 
         key = rt.markets.secrets.get_secret(SECRET_FINNHUB)
         return "finnhub", lambda: rt.markets.stocks_factory(key).quote("AAPL")
+    if cap_id in ("librelinkup", "nightscout"):
+        # sync() records its own result; force a real call now.
+        return cap_id, None if rt.health is None else (
+            lambda: _health_probe(rt.health)
+        )
     if cap_id == "google_calendar" and calendar is not None:
         from datetime import date
 
@@ -471,3 +502,9 @@ def _probe(cap_id: str, rt, calendar=None):
 
         return "google_calendar", read
     return cap_id, None
+
+
+def _health_probe(health) -> None:
+    out = health.sync(force=True)
+    if out.get("error"):
+        raise RuntimeError(out["error"])

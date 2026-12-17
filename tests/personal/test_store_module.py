@@ -193,7 +193,7 @@ def test_switching_off_takes_tools_away_and_back(api, agent):
 
 
 def test_coming_soon_modules_cannot_be_switched_on(api):
-    r = api.put(f"{P}/modules/glucose", json={"enabled": True})
+    r = api.put(f"{P}/modules/research", json={"enabled": True})
     assert r.status_code == 409
     assert api.put(f"{P}/modules/nope", json={"enabled": True}).status_code == 404
 

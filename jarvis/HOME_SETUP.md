@@ -76,7 +76,31 @@ It's research only: Alfred won't trade, and he won't tell you what to buy or sel
 
 Alfred only asks to *read* your calendar; he can't add, change or delete events.
 
-## 6. Try it
+## 6. Health: glucose from your FreeStyle Libre (10 minutes)
+
+ALFRED only **reads** your glucose. He is not a medical device, never gives insulin doses, and his alerts are a backup: keep your Libre app's own alarms switched on.
+
+**LibreLinkUp (recommended, current reading every minute or so)**
+
+1. On your phone, install **LibreLinkUp** (the follower app, not the Libre app) and create an account with an email you'll use for ALFRED.
+2. In your **FreeStyle Libre app**: menu → **Connected apps → LibreLinkUp → Add connection**, and invite that email.
+3. Open LibreLinkUp, accept the invitation and accept its terms. Check you can see your reading there.
+4. In ALFRED, switch to **Personal**, then **Settings → Modules → Health**: switch it on. The Health page opens.
+5. Choose **LibreLinkUp**, enter that email and password and your region, click **Connect**. Your reading and how old it is show at the top.
+
+The password is kept in Windows Credential Manager. LibreLinkUp is not an official API: if Abbott changes it, the Health page says "disconnected" and your Libre app keeps working as normal.
+
+**Optional: Nightscout.** If you already run Nightscout, choose it instead, paste its https address and a **read-only** token (Admin tools → Subjects → add one with the "readable" role).
+
+**Optional: older history.** On **libreview.com** → Glucose History → **Download glucose data**, then on the Health page click **Import LibreView CSV**. Re-importing the same file adds nothing twice.
+
+**Private health questions.** By default health questions go to a local model, not the cloud. Install **Ollama** (ollama.com), run `ollama pull llama3.1`, then pick it under **Health → Settings → Privacy**. You can switch health questions to Claude there if you prefer.
+
+Ask your diabetes team which target range to use; the default is 3.9 to 10.0 mmol/L and you can change it under **Health → Settings**.
+
+Try: "What's my sugar?", "How was my time in range this week?", "How was training this week?", "Log 45 grams of carbs for lunch", "Log boxing, 60 minutes".
+
+## 7. Try it
 
 Say "Hey Alfred", then:
 
@@ -90,13 +114,13 @@ Say "Hey Alfred", then:
 
 Nothing in your shop changes until you approve it, either on the **Approvals** page or by saying "yes, approve it" straight after Alfred asks. On the Approvals page you can also **Change** the details first (for example a different price) or put it off **Later**. Approvals from every workspace show there, labelled.
 
-ALFRED uses the tools of the workspace you're in: switch to your business to talk about the shop, and to Personal for markets.
+ALFRED uses the tools of the workspace you're in: switch to your business to talk about the shop, and to Personal for markets and health.
 
 The first "Hey Alfred" each day starts with your store briefing.
 
 ## Where your keys are kept
 
-On Windows, your keys (Anthropic, ElevenLabs, Shopify, Finnhub) are kept in **Windows Credential Manager**, not in a plain file. You can see them in **Control Panel → Credential Manager → Windows Credentials**, listed as `ALFRED/...`. Each workspace has its own. **Settings → Workspaces** shows where each workspace's keys are kept.
+On Windows, your keys (Anthropic, ElevenLabs, Shopify, Finnhub, LibreLinkUp) are kept in **Windows Credential Manager**, not in a plain file. You can see them in **Control Panel → Credential Manager → Windows Credentials**, listed as `ALFRED/...`. Each workspace has its own. **Settings → Workspaces** shows where each workspace's keys are kept.
 
 ## If something's wrong
 

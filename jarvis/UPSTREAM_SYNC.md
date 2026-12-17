@@ -86,3 +86,6 @@ Keep this list current. It is the checklist for every upstream merge.
 | `.github/workflows/secret-scan.yml`, `.gitleaks.toml` | New: gitleaks secret scan on every push and pull request | A |
 | `frontend/src/App.tsx` | Routes `/executive`, `/memory`, `/costs` | B |
 | `tests/personal/test_store_module.py` | Executive tools are always present, so tool-set checks subtract them | B |
+| `frontend/src/App.tsx` | Route `/my-health` (not `/health`, which is the server's status endpoint) | C |
+| `pyproject.toml`, `uv.lock` | `alfred` extra adds `cryptography` (health data encrypted at rest) | C |
+| `tests/personal/test_integrations.py`, `tests/personal/test_store_module.py` | LibreLinkUp is no longer "planned"; the coming-soon module example is now `research` | C |

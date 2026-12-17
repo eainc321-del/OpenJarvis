@@ -110,8 +110,10 @@ def test_fresh_personal_workspace_is_honest(api):
     assert got["shopify"]["other_workspace"]
     assert got["anthropic"]["status"] == "config_required"
     assert got["elevenlabs"]["status"] == "config_required"
-    assert got["librelinkup"]["status"] == "planned"
-    assert "phase C" in got["librelinkup"]["message"]
+    assert got["librelinkup"]["status"] == "disconnected"  # Health module off
+    assert got["librelinkup"]["message"] == "The Health module is off."
+    assert got["gmail"]["status"] == "planned"
+    assert "phase D" in got["gmail"]["message"]
     # Nothing is green before a real call worked.
     assert not [i for i in got.values() if i["status"] == "connected"]
     assert "while ALFRED runs" in api.get(f"{P}/integrations").json()["monitoring"]

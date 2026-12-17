@@ -109,9 +109,13 @@ class Briefing(_ExecTool):
             b = self.ex.briefing(kind)
         except ValueError as exc:
             return self._fail(str(exc))
+        share = self.ex.health_shareable()
         lines = [b["title"] + ":"]
         lines += [
             f"- {s['title']}: {s['text']} (source: {s['source']})"
+            if share or not s.get("private")
+            else f"- {s['title']}: kept on this PC; the owner can ask about "
+            "their glucose directly."
             for s in b["sections"]
         ]
         return ToolResult(self.tool_id, "\n".join(lines))

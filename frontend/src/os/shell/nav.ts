@@ -8,6 +8,7 @@ import {
   Brain,
   CandlestickChart,
   CheckCheck,
+  Droplet,
   Database,
   Gauge,
   LayoutGrid,
@@ -61,7 +62,10 @@ export const NAV: NavSection[] = [
   },
   {
     title: 'Personal',
-    items: [{ path: '/markets', label: 'Markets', icon: CandlestickChart, module: 'markets' }],
+    items: [
+      { path: '/markets', label: 'Markets', icon: CandlestickChart, module: 'markets' },
+      { path: '/my-health', label: 'Health', icon: Droplet, module: 'health' },
+    ],
   },
   {
     title: 'Insight',

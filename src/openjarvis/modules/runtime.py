@@ -21,6 +21,9 @@ from openjarvis.modules.approval_tools import (
     Heard,
 )
 from openjarvis.modules.approvals import ApprovalQueue
+from openjarvis.modules.health.service import HealthService
+from openjarvis.modules.health.tools import TOOL_NAMES as HEALTH_TOOL_NAMES
+from openjarvis.modules.health.tools import health_tools
 from openjarvis.modules.markets.service import MarketsService
 from openjarvis.modules.markets.tools import TOOL_NAMES as MARKETS_TOOL_NAMES
 from openjarvis.modules.markets.tools import markets_tools
@@ -36,7 +39,15 @@ from openjarvis.modules.store.tools import (
 
 logger = logging.getLogger(__name__)
 
-TOOL_NAMES = STORE_TOOL_NAMES | APPROVAL_TOOL_NAMES | MARKETS_TOOL_NAMES
+TOOL_NAMES = (
+    STORE_TOOL_NAMES | APPROVAL_TOOL_NAMES | MARKETS_TOOL_NAMES | HEALTH_TOOL_NAMES
+)
+
+HEALTH_STAYS_LOCAL = (
+    "Not shared: the owner keeps health data on this PC, for the local model "
+    "only. Tell them to ask about their glucose or training directly (those "
+    "questions go to the local model), or to allow Claude on the Health page."
+)
 
 
 class ModuleRuntime:
@@ -48,6 +59,7 @@ class ModuleRuntime:
         store: Optional[StoreService] = None,
         markets: Optional[MarketsService] = None,
         workspace: Any = None,  # workspaces.Workspace; None: a personal one
+        health: Optional[HealthService] = None,
     ) -> None:
         self.workspace = workspace
         self.kind = getattr(workspace, "kind", "personal")
@@ -55,6 +67,13 @@ class ModuleRuntime:
         self.approvals = approvals or ApprovalQueue()
         self.store = store or StoreService(self.modules, secrets)
         self.markets = markets or MarketsService(self.modules, secrets)
+        # Health only exists in the Personal workspace.
+        self.health: Optional[HealthService] = health
+        if self.health is None and self.kind == "personal":
+            self.health = HealthService(self.modules, secrets, self.modules.path.parent)
+        # How the latest model call was routed ("health", "local", "chat", ...),
+        # set by the workspace manager from the model router.
+        self.model_task: Any = lambda: ""
         # What the owner last said, so Alfred approves only when told to.
         self.heard = Heard()
         register_store_executors(self.approvals, lambda: self.store)
@@ -72,8 +91,19 @@ class ModuleRuntime:
     def markets_active(self) -> bool:
         return self.on("markets")
 
+    def health_active(self) -> bool:
+        return self.health is not None and self.on("health")
+
     def any_active(self) -> bool:
-        return self.store_active() or self.markets_active()
+        return self.store_active() or self.markets_active() or self.health_active()
+
+    def health_gate(self) -> str:
+        """'' when health data may go to the model answering now."""
+        if self.health is None or self.health.settings()["ai"] == "cloud":
+            return ""
+        if self.model_task() in ("health", "local"):
+            return ""
+        return HEALTH_STAYS_LOCAL
 
     def tools(self) -> list:
         out: list = []
@@ -85,6 +115,8 @@ class ModuleRuntime:
             ]
         if self.markets_active():
             out += markets_tools(self.markets)
+        if self.health_active():
+            out += health_tools(self.health, self.heard, self.health_gate)
         return out
 
     def _listen_to(self, agent: Any) -> None:
@@ -151,6 +183,17 @@ class ModuleRuntime:
                 "do, give the facts and say the decision is theirs. You cannot "
                 "trade."
             )
+        if self.health_active():
+            notes.append(
+                "You keep the user's glucose readings (FreeStyle Libre) and their "
+                "log of meals, insulin, training, sleep and weight. Use the "
+                "health_ tools for figures and always say how old a reading is. "
+                "You are not a medical device. Never suggest an insulin or "
+                "medicine dose, a correction, or a change to their treatment, "
+                "even if asked; say that is for them and their diabetes team. "
+                "Give facts, not diagnoses. Insulin they log is a record only. "
+                "Only log something when they ask you to."
+            )
         return " ".join(notes)
 
     # -- alerts and briefing ---------------------------------------------------
@@ -168,6 +211,11 @@ class ModuleRuntime:
                 out.extend(self.markets.alerts())
             except Exception as exc:  # noqa: BLE001 - data source down
                 logger.info("Market alerts unavailable: %s", exc)
+        if self.health_active():
+            try:
+                out.extend(self.health.alerts())
+            except Exception as exc:  # noqa: BLE001 - sensor feed down
+                logger.info("Health alerts unavailable: %s", exc)
         return out
 
     def briefing(self) -> str:
@@ -183,6 +231,11 @@ class ModuleRuntime:
                 parts.append(self.markets.briefing())
             except Exception as exc:  # noqa: BLE001
                 logger.info("Market briefing unavailable: %s", exc)
+        if self.health_active():
+            try:
+                parts.append(self.health.briefing("morning"))
+            except Exception as exc:  # noqa: BLE001
+                logger.info("Health briefing unavailable: %s", exc)
         return " ".join(p for p in parts if p)
 
 
