@@ -1,12 +1,16 @@
 # Alfred, personal edition: plan
 
-The owner's own Alfred, on top of the family base install (ADR 0008). Everything here is a **module** that is off by default. The owner switches modules on in Assistant → Modules, so family installs stay basic unless someone turns a module on. Data, keys and history stay on the owner's computer, like everything else.
+The owner's own Alfred, on top of the family base install (ADR 0008). Everything here is a **module** that is off by default. The owner switches modules on in Settings → Modules, so family installs stay basic unless someone turns a module on. Data, keys and history stay on the owner's computer, like everything else.
 
 Decisions so far (owner, 2026-12-17):
 - Store: **Shopify**.
 - Glucose monitor: **FreeStyle Libre**.
 - Social posting: the owner's own account posts **automatically**. The uncle's peptide account needs the **owner's approval** for every post.
 - Build order starts with **AI dropshipping**.
+
+## Progress
+
+- **M0 + M1 built (2026-12-17), see ADR 0011.** Modules page, Store page with a guided Shopify setup, Alfred's store tools by voice and chat, Approvals inbox (price changes, discount codes, marking orders shipped), first-wake store briefing, and pop-up alerts. Still to come in M1: customer email replies, stock changes, approving by voice, a scheduled briefing, WhatsApp alerts, ad spend, supplier messages.
 
 ## M0. Foundations (needed by every module)
 
@@ -18,7 +22,7 @@ Decisions so far (owner, 2026-12-17):
 
 ## M1. AI dropshipping (Shopify), first
 
-- **Connect:** paste an Admin API token from a Shopify custom app (a 2-minute guided setup inside Alfred). It reads orders, products, stock, customers and sales.
+- **Connect:** a guided setup inside Alfred: create a small app in Shopify's Dev Dashboard and paste its client ID and secret (or an older `shpat_` token). It reads orders, products, stock and sales.
 - **Store dashboard page:** today's and this week's sales, orders waiting to ship, refunds and returns, low stock, best sellers, and margin per product (once costs are entered).
 - **Voice:** "How's the store?", "Anything I need to ship?", "What sold best this week?"
 - **Actions, through approvals:**
@@ -65,7 +69,7 @@ Decisions so far (owner, 2026-12-17):
 
 | Step | Needs from you |
 |---|---|
-| M0 + M1 | A Shopify Admin API token (guided setup); an Anthropic API key recommended |
+| M0 + M1 | A Shopify app's client ID and secret (guided setup); an Anthropic API key recommended |
 | M2 | Nothing extra at first; ad-library access later |
 | M3 | A Buffer (or similar) account with your and your uncle's social accounts connected; Higgsfield and ElevenLabs keys for media |
 | M4 | Your watchlist; free market-data keys (guided) |

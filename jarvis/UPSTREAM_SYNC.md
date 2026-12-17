@@ -75,3 +75,6 @@ Keep this list current. It is the checklist for every upstream merge.
 | `.gitattributes` | Windows line endings for `*.cmd` and `*.ps1` | wake |
 | `frontend/src/components/Sidebar/*`, `pages/GetStartedPage.tsx` | Chat route `/` → `/chat` | 1 |
 | `frontend/src/lib/analytics-invitation.ts` | Server analytics lock also suppresses the first-run sharing dialog | 1 |
+| `src/openjarvis/server/app.py` | Starts the modules runtime (`openjarvis.modules.runtime.start_modules`) after the personal router | store |
+| `frontend/src/App.tsx` | Routes `/modules`, `/store`, `/approvals` | store |
+| `frontend/src/components/Chat/MessageBubble.tsx` | Only `$$…$$` is maths (`singleDollarTextMath: false`), so prices show as written | store |
