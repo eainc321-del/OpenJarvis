@@ -12,8 +12,7 @@ These steps give one person their own private Alfred on their own Windows 10 or 
 
 ## Install
 
-1. Download **Alfred-Windows.zip** from this link, which always gets the newest version:
-   https://github.com/eainc321-del/OpenJarvis/releases/latest/download/Alfred-Windows.zip
+1. Get **Alfred-Windows.zip** from the person who shared Alfred with you (WhatsApp, email or Google Drive), and save it to your PC.
 2. Right-click the zip, choose **Extract All…**, then open the extracted **Alfred** folder.
 3. Double-click **Install Alfred.cmd**.
    - If Windows says "Windows protected your PC", click **More info → Run anyway**.
@@ -22,7 +21,7 @@ These steps give one person their own private Alfred on their own Windows 10 or 
 4. When it finishes, Alfred opens in its own window and a round icon appears by the clock. You might need to click the **^** arrow to see it.
 5. Type your name when Alfred asks. Then go to **Assistant → Voice**, paste your ElevenLabs key and click **Save key**.
 
-(Working from a copy of the code instead of the zip? Run `scripts\windows\Install Alfred.cmd`. It also installs Node.js and builds the app's screens first.)
+No zip? Download the code from GitHub instead: https://github.com/eainc321-del/OpenJarvis/archive/refs/heads/claude/tender-davinci-3kbs1l.zip. Extract it, then run `scripts\windows\Install Alfred.cmd`. It also installs Node.js and builds the app's screens first, so it takes a little longer.
 
 You can delete the downloaded folder afterwards. The app lives in `%LOCALAPPDATA%\Alfred`, and your settings and chats live in `%USERPROFILE%\.openjarvis`.
 
@@ -51,11 +50,13 @@ Alfred only hears you while the PC is on, you are signed in and the screen is un
 
 ## Updating
 
-Download the zip again from the same link and run **Install Alfred.cmd** again. Your settings and chats are kept.
+Get the newer zip, extract it, and run **Install Alfred.cmd** again. Your settings and chats are kept.
 
 ## For the person sharing it
 
-To publish a new version, run `scripts/windows/make-share-zip.sh` on a committed tree. It builds `dist/Alfred-Windows.zip`. Upload that to a new GitHub release with the asset name `Alfred-Windows.zip`, and the link above serves it.
+To make a new version to send, run `scripts/windows/make-share-zip.sh` on a committed tree. It builds `dist/Alfred-Windows.zip` (about 20 MB). Send that file over WhatsApp, email or Google Drive.
+
+To share it as a download link instead, open the repository on GitHub, go to **Releases → Draft a new release**, attach the zip, and publish.
 
 ## Uninstalling
 
