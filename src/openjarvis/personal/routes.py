@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from openjarvis.modules.routes import router as modules_router
 from openjarvis.personal.models import AssistantSettings
 from openjarvis.personal.store import PersonalStore
 from openjarvis.personal.voice import (
@@ -19,6 +20,7 @@ from openjarvis.personal.wake_routes import router as wake_router
 
 router = APIRouter(prefix="/v1/personal", tags=["personal"])
 router.include_router(wake_router)
+router.include_router(modules_router)
 
 
 class ProfileBody(BaseModel):
@@ -75,10 +77,19 @@ def put_settings(
 
 @router.get("/system-prompt")
 def get_system_prompt(
-    voice: bool = False, store: PersonalStore = Depends(get_store)
+    request: Request,
+    voice: bool = False,
+    store: PersonalStore = Depends(get_store),
 ) -> dict[str, str]:
     """The personality, as instructions for the model."""
-    return {"prompt": system_prompt(store.get_settings(), voice=voice)}
+    prompt = system_prompt(store.get_settings(), voice=voice)
+    try:
+        from openjarvis.modules.runtime import get_runtime
+
+        note = get_runtime(request.app).prompt_note()
+    except Exception:  # noqa: BLE001 - modules are optional
+        note = ""
+    return {"prompt": prompt + ("\n" + note if note else "")}
 
 
 class KeyBody(BaseModel):

@@ -1,0 +1,440 @@
+"""Store tools Alfred can call while talking, and what runs once approved.
+
+Reading tools answer straight away. Anything that changes the shop (prices,
+discount codes, marking an order shipped) is only *proposed*: it lands in the
+approvals inbox and runs when the owner approves it there.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable
+
+from openjarvis.core.types import ToolResult
+from openjarvis.modules.approvals import ApprovalQueue, register_executor
+from openjarvis.modules.store.service import StoreService
+from openjarvis.tools._stubs import BaseTool, ToolSpec
+
+KIND_PRICE = "store.set_price"
+KIND_DISCOUNT = "store.discount"
+KIND_FULFILL = "store.fulfill"
+
+MAX_DISCOUNT_PERCENT = 90
+
+
+def _obj(props: dict[str, Any], required: list[str] | None = None) -> dict:
+    return {"type": "object", "properties": props, "required": required or []}
+
+
+class _StoreTool(BaseTool):
+    """Shared plumbing: errors become a plain sentence for the model."""
+
+    name = ""
+    description = ""
+    parameters: dict = _obj({})
+
+    def __init__(self, service: StoreService, queue: ApprovalQueue) -> None:
+        self.service = service
+        self.queue = queue
+        self.tool_id = self.name
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name=self.name,
+            description=self.description,
+            parameters=self.parameters,
+            category="store",
+            timeout_seconds=45.0,
+        )
+
+    def execute(self, **params: Any) -> ToolResult:
+        if not self.service.connected():
+            return ToolResult(
+                self.name,
+                "The store is not connected yet. The owner can connect it on the "
+                "Store page.",
+                success=False,
+            )
+        try:
+            out = self.run(**params)
+        except Exception as exc:  # noqa: BLE001 - reported to the model
+            return ToolResult(
+                self.name, f"Could not reach the store: {exc}", success=False
+            )
+        text = out if isinstance(out, str) else json.dumps(out, default=str)
+        return ToolResult(self.name, text)
+
+    def run(self, **params: Any) -> Any:  # pragma: no cover - overridden
+        raise NotImplementedError
+
+    def money(self, amount: float | None) -> str | None:
+        return None if amount is None else self.service.money(amount)
+
+
+# -- reading -------------------------------------------------------------------
+
+
+class StoreOverview(_StoreTool):
+    name = "store_overview"
+    description = (
+        "Sales figures for the owner's Shopify store: orders, revenue, refunds, "
+        "average order, gross profit and best sellers for a period, plus how many "
+        "orders need shipping, open returns and low-stock items."
+    )
+    parameters = _obj(
+        {
+            "period": {
+                "type": "string",
+                "enum": ["today", "yesterday", "week", "month"],
+                "description": "week = last 7 days, month = last 30 days",
+            }
+        }
+    )
+
+    def run(self, period: str = "today", **_: Any) -> dict:
+        if period not in ("today", "yesterday", "week", "month"):
+            period = "today"
+        s = self.service.sales(period)
+        ship = self.service.to_ship()
+        return {
+            "store": self.service.settings()["shop_name"],
+            "period": s["period"],
+            "orders": s["orders"],
+            "revenue": self.money(s["revenue"]),
+            "refunded": self.money(s["refunded"]),
+            "average_order": self.money(s["average_order"]),
+            "gross_profit": self.money(s["gross_profit"]),
+            "gross_profit_note": "before ad spend, fees and shipping; only items "
+            "with a cost set in Shopify",
+            "best_sellers": s["best_sellers"],
+            "orders_to_ship": len(ship),
+            "late_orders": sum(1 for o in ship if o["late"]),
+            "open_returns": len(self.service.returns()),
+            "low_stock": [p["name"] for p in self.service.low_stock()],
+        }
+
+
+class StoreOrdersToShip(_StoreTool):
+    name = "store_orders_to_ship"
+    description = "Paid orders that have not been shipped yet, oldest first."
+
+    def run(self, **_: Any) -> dict:
+        ship = self.service.to_ship()
+        return {
+            "count": len(ship),
+            "orders": [
+                {
+                    "order": o["name"],
+                    "days_waiting": o["age_days"],
+                    "late": o["late"],
+                    "items": o["items"],
+                    "total": self.money(o["total"]),
+                }
+                for o in ship[:25]
+            ],
+        }
+
+
+class StoreFindOrder(_StoreTool):
+    name = "store_find_order"
+    description = "Look up one order by its number, e.g. 1042 or #1042."
+    parameters = _obj(
+        {"order": {"type": "string", "description": "The order number"}},
+        ["order"],
+    )
+
+    def run(self, order: str = "", **_: Any) -> Any:
+        o = self.service.find_order(order)
+        if not o:
+            return f"No order found for '{order}'."
+        return {
+            "order": o["name"],
+            "placed": o["createdAt"],
+            "cancelled": bool(o.get("cancelledAt")),
+            "payment": o.get("displayFinancialStatus"),
+            "shipping": o.get("displayFulfillmentStatus"),
+            "return": o.get("returnStatus"),
+            "total": (o.get("currentTotalPriceSet") or {})
+            .get("shopMoney", {})
+            .get("amount"),
+            "items": [
+                f"{li.get('quantity')}× {li.get('title')}"
+                for li in (o.get("lineItems") or {}).get("nodes", [])
+            ],
+        }
+
+
+class StoreProducts(_StoreTool):
+    name = "store_products"
+    description = (
+        "Products with price, cost, margin and stock. Give a search to narrow it "
+        "down, or leave it empty for everything."
+    )
+    parameters = _obj(
+        {"search": {"type": "string", "description": "Words from the product name"}}
+    )
+
+    def run(self, search: str = "", **_: Any) -> dict:
+        items = (
+            self.service.find_products(search) if search else self.service.products()
+        )
+        return {
+            "count": len(items),
+            "products": [
+                {
+                    "name": p["name"],
+                    "status": p["status"],
+                    "price": self.money(p["price"]),
+                    "cost": self.money(p["cost"]),
+                    "margin_pct": p["margin_pct"],
+                    "stock": p["stock"] if p["tracked"] else "not tracked",
+                }
+                for p in items[:40]
+            ],
+        }
+
+
+class StoreLowStock(_StoreTool):
+    name = "store_low_stock"
+    description = "Active products that are running low on stock."
+
+    def run(self, **_: Any) -> dict:
+        low = self.service.low_stock()
+        return {
+            "threshold": self.service.settings()["low_stock_threshold"],
+            "items": [{"name": p["name"], "stock": p["stock"]} for p in low],
+        }
+
+
+# -- proposing (needs the owner's approval) -----------------------------------
+
+_APPROVAL_NOTE = (
+    " Nothing changes until the owner approves it in the Approvals inbox; tell "
+    "them it is waiting there."
+)
+
+
+def _one_product(service: StoreService, text: str) -> dict:
+    found = service.find_products(text)
+    if not found:
+        raise LookupError(f"No product matches '{text}'.")
+    exact = [p for p in found if p["name"].lower() == text.strip().lower()]
+    if len(exact) == 1:
+        return exact[0]
+    if len(found) > 1:
+        names = "; ".join(p["name"] for p in found[:8])
+        raise LookupError(f"'{text}' matches several products: {names}. Which one?")
+    return found[0]
+
+
+class StoreProposePrice(_StoreTool):
+    name = "store_propose_price_change"
+    description = (
+        "Propose a new price for one product (or one variant)." + _APPROVAL_NOTE
+    )
+    parameters = _obj(
+        {
+            "product": {"type": "string", "description": "Product name"},
+            "new_price": {"type": "number", "description": "New price"},
+        },
+        ["product", "new_price"],
+    )
+
+    def run(self, product: str = "", new_price: float = 0, **_: Any) -> str:
+        try:
+            price = round(float(new_price), 2)
+        except (TypeError, ValueError):
+            return "The new price must be a number."
+        if price <= 0:
+            return "The new price must be more than zero."
+        try:
+            p = _one_product(self.service, product)
+        except LookupError as exc:
+            return str(exc)
+        details = f"{self.money(p['price'])} → {self.money(price)}"
+        if p["cost"] is not None:
+            margin = (price - p["cost"]) / price * 100
+            details += f" (margin {margin:.0f}%, cost {self.money(p['cost'])})"
+            if price <= p["cost"]:
+                details += ". Warning: this is at or below cost"
+        item = self.queue.propose(
+            "store",
+            KIND_PRICE,
+            f"Change price of {p['name']}",
+            details,
+            {
+                "product_id": p["product_id"],
+                "variant_id": p["variant_id"],
+                "name": p["name"],
+                "price": f"{price:.2f}",
+            },
+        )
+        return f"Proposed: {item['title']}, {details}. Waiting for approval."
+
+
+class StoreProposeDiscount(_StoreTool):
+    name = "store_propose_discount"
+    description = (
+        "Propose a percentage-off discount code for the whole store." + _APPROVAL_NOTE
+    )
+    parameters = _obj(
+        {
+            "code": {"type": "string", "description": "e.g. SPRING15"},
+            "percent": {"type": "number", "description": "Percent off, 1 to 90"},
+            "days": {
+                "type": "integer",
+                "description": "How many days it lasts (leave out for no end)",
+            },
+            "usage_limit": {
+                "type": "integer",
+                "description": "Total uses allowed (leave out for unlimited)",
+            },
+        },
+        ["code", "percent"],
+    )
+
+    def run(
+        self,
+        code: str = "",
+        percent: float = 0,
+        days: int | None = None,
+        usage_limit: int | None = None,
+        **_: Any,
+    ) -> str:
+        code = "".join(ch for ch in str(code).upper() if ch.isalnum() or ch in "-_")
+        if not code:
+            return "The code needs letters or numbers, e.g. SPRING15."
+        try:
+            pct = float(percent)
+        except (TypeError, ValueError):
+            return "The percentage must be a number."
+        if not 1 <= pct <= MAX_DISCOUNT_PERCENT:
+            return f"The percentage must be between 1 and {MAX_DISCOUNT_PERCENT}."
+        ends_at = None
+        parts = [f"{pct:g}% off everything"]
+        if days:
+            end = datetime.now(timezone.utc) + timedelta(days=int(days))
+            ends_at = end.strftime("%Y-%m-%dT%H:%M:%SZ")
+            parts.append(f"for {int(days)} day{'s' if int(days) != 1 else ''}")
+        if usage_limit:
+            parts.append(f"up to {int(usage_limit)} uses")
+        details = ", ".join(parts)
+        item = self.queue.propose(
+            "store",
+            KIND_DISCOUNT,
+            f"Create discount code {code}",
+            details,
+            {
+                "code": code,
+                "percent": pct,
+                "ends_at": ends_at,
+                "usage_limit": int(usage_limit) if usage_limit else None,
+            },
+        )
+        return f"Proposed: {item['title']} ({details}). Waiting for approval."
+
+
+class StoreProposeFulfillment(_StoreTool):
+    name = "store_propose_mark_shipped"
+    description = (
+        "Propose marking an order as shipped, with its tracking number. The "
+        "customer gets Shopify's shipping email." + _APPROVAL_NOTE
+    )
+    parameters = _obj(
+        {
+            "order": {"type": "string", "description": "Order number, e.g. 1042"},
+            "tracking_number": {"type": "string"},
+            "carrier": {
+                "type": "string",
+                "description": "e.g. USPS, UPS, FedEx, DHL Express, YunExpress",
+            },
+        },
+        ["order"],
+    )
+
+    def run(
+        self, order: str = "", tracking_number: str = "", carrier: str = "", **_: Any
+    ) -> str:
+        o = self.service.find_order(order)
+        if not o:
+            return f"No order found for '{order}'."
+        if o.get("displayFulfillmentStatus") == "FULFILLED":
+            return f"Order {o['name']} is already shipped."
+        tracking_number = str(tracking_number or "").strip()
+        carrier = str(carrier or "").strip()
+        details = (
+            f"Tracking {tracking_number}" + (f" ({carrier})" if carrier else "")
+            if tracking_number
+            else "No tracking number"
+        )
+        item = self.queue.propose(
+            "store",
+            KIND_FULFILL,
+            f"Mark order {o['name']} as shipped",
+            details + ". The customer is emailed.",
+            {
+                "order_id": o["id"],
+                "name": o["name"],
+                "tracking_number": tracking_number,
+                "carrier": carrier,
+            },
+        )
+        return f"Proposed: {item['title']}, {details}. Waiting for approval."
+
+
+TOOL_CLASSES = (
+    StoreOverview,
+    StoreOrdersToShip,
+    StoreFindOrder,
+    StoreProducts,
+    StoreLowStock,
+    StoreProposePrice,
+    StoreProposeDiscount,
+    StoreProposeFulfillment,
+)
+TOOL_NAMES = frozenset(c.name for c in TOOL_CLASSES)
+
+
+def store_tools(service: StoreService, queue: ApprovalQueue) -> list[BaseTool]:
+    return [cls(service, queue) for cls in TOOL_CLASSES]
+
+
+# -- what runs once approved ---------------------------------------------------
+
+
+def register_store_executors(get_service: Callable[[], StoreService]) -> None:
+    """Hook the store's approval kinds up to the live service."""
+
+    def set_price(params: dict) -> str:
+        svc = get_service()
+        svc.client().set_variant_price(
+            params["product_id"], params["variant_id"], params["price"]
+        )
+        svc.forget()
+        return f"{params['name']} now costs {svc.money(float(params['price']))}."
+
+    def discount(params: dict) -> str:
+        svc = get_service()
+        svc.client().create_discount_code(
+            params["code"],
+            float(params["percent"]),
+            ends_at=params.get("ends_at"),
+            usage_limit=params.get("usage_limit"),
+        )
+        return f"Discount code {params['code']} is live."
+
+    def fulfill(params: dict) -> str:
+        svc = get_service()
+        svc.client().fulfill_order(
+            params["order_id"],
+            tracking_number=params.get("tracking_number", ""),
+            company=params.get("carrier", ""),
+        )
+        svc.forget()
+        return f"Order {params['name']} is marked as shipped."
+
+    register_executor(KIND_PRICE, set_price)
+    register_executor(KIND_DISCOUNT, discount)
+    register_executor(KIND_FULFILL, fulfill)

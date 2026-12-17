@@ -491,6 +491,12 @@ def create_app(
         apply_saved_keys(app)
     except Exception:
         logger.debug("Could not load saved voice keys", exc_info=True)
+    try:
+        from openjarvis.modules.runtime import start_modules
+
+        start_modules(app)
+    except Exception:
+        logger.debug("Could not start modules", exc_info=True)
     include_all_routes(app)
 
     # Restore SendBlue channel bindings from database on startup
