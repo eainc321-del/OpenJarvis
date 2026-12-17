@@ -5,6 +5,7 @@ Options:
   --uninstall   stop starting it at login
   --no-tray     run in this terminal without a tray icon
   --test        print the detector's score as you speak (to check the mic)
+  --open        start the assistant if needed and open its window (for a shortcut)
 """
 
 from __future__ import annotations
@@ -26,6 +27,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--test", action="store_true", help="show live scores; doesn't open anything"
     )
+    parser.add_argument(
+        "--open", action="store_true", help="open the assistant's window and exit"
+    )
     args = parser.parse_args(argv)
 
     from openjarvis.wake import startup
@@ -41,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
-    from openjarvis.wake.launcher import _log_dir
+    from openjarvis.wake.launcher import _log_dir, open_home, settings
 
     logging.basicConfig(
         level=logging.INFO,
@@ -49,6 +53,9 @@ def main(argv: list[str] | None = None) -> int:
         handlers=[logging.FileHandler(_log_dir() / "wake.log", encoding="utf-8")]
         + ([logging.StreamHandler()] if sys.stderr else []),
     )
+
+    if args.open:
+        return 0 if open_home(settings().get("assistant_name") or "Alfred") else 1
 
     from openjarvis.wake.service import WakeService
 

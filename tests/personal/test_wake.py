@@ -87,10 +87,10 @@ def test_trigger_reaches_open_windows(app, client):
 
 
 def test_sensitivity_maps_to_threshold():
-    assert sensitivity_to_threshold(0) == 0.85
-    assert sensitivity_to_threshold(0.5) == 0.55
-    assert sensitivity_to_threshold(1) == 0.25
-    assert sensitivity_to_threshold(7) == 0.25
+    assert sensitivity_to_threshold(0) == 0.8
+    assert sensitivity_to_threshold(0.5) == 0.5
+    assert sensitivity_to_threshold(1) == 0.2
+    assert sensitivity_to_threshold(7) == 0.2
 
 
 @pytest.mark.parametrize(
@@ -102,6 +102,7 @@ def test_sensitivity_maps_to_threshold():
         ("Hey Alex.", False),
         ("I'll fetch it", False),
         ("Hey Alfredo", False),
+        ("Hey Alfie", False),
     ],
 )
 def test_double_check_spellings(text, ok):
@@ -132,13 +133,14 @@ class _Verifier:
         return self.answer, "text"
 
 
-def _service(scores, answer):
+def _service(scores, answer, settle=0):
     woke = []
     s = WakeService(
         detector=_Detector(scores),
         verifier=_Verifier(answer),
         on_wake=lambda: woke.append(1),
         chime=False,
+        settle_chunks=settle,
     )
     s.wake = lambda: woke.append(1)  # no thread in tests
     return s, woke
@@ -154,14 +156,27 @@ def test_wakes_when_score_and_check_agree():
     assert woke == [1]
 
 
+def test_waits_for_the_whole_name_before_checking():
+    s, woke = _service([0.9, 0.2, 0.3, 0.1], True, settle=3)
+    assert [s.process(CHUNK) for _ in range(4)] == [False, False, False, True]
+    assert s.verifier.calls == 1
+    assert woke == [1]
+
+
 def test_double_check_vetoes_a_doubtful_score():
     s, woke = _service([0.8], False)
     assert s.process(CHUNK) is False
     assert woke == []
 
 
-def test_very_confident_score_wakes_even_if_check_fails():
+def test_double_check_vetoes_even_a_confident_score():
     s, woke = _service([0.99], False)
+    assert s.process(CHUNK) is False
+    assert woke == []
+
+
+def test_score_decides_when_double_check_unavailable():
+    s, woke = _service([0.9], None)
     assert s.process(CHUNK) is True
 
 

@@ -692,7 +692,9 @@ Estimates assume one experienced full-stack developer working with AI assistance
 
 ### Phase 3: Real-time voice (3 weeks, can overlap Phase 2)
 
-> **Status (2026-12-17):** a first version is done ahead of schedule (ADR 0009). It is a hands-free talk loop in the browser using the existing batch speech endpoints. Default voice: Butler, an original older British gentleman voice on ElevenLabs, falling back to local Kokoro `bm_george`. Personality settings are applied as a system prompt. Still to do for this phase: streaming STT/TTS, talking over the assistant to interrupt, wake word, voice usage metering.
+> **Status (2026-12-17):** a first version is done ahead of schedule (ADR 0009). It is a hands-free talk loop in the browser using the existing batch speech endpoints. Default voice: Butler, an original older British gentleman voice on ElevenLabs, falling back to local Kokoro `bm_george`. Personality settings are applied as a system prompt. Still to do for this phase: streaming STT/TTS, talking over the assistant to interrupt, voice usage metering.
+>
+> **Wake word (2026-12-17):** "Hey Alfred" is done for Windows (ADR 0010). A background listener starts at login and detects the phrase on the computer, double-checking with Whisper. It opens or focuses Alfred, which greets the owner and listens. A one-click installer is in `scripts/windows`.
 
 
 - LiveKit (self-hosted or Cloud) and a voice worker using LiveKit Agents; OpenJarvis agent as the LLM node.

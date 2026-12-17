@@ -17,9 +17,10 @@ from openjarvis.wake.features import CHUNK, SAMPLE_RATE
 
 logger = logging.getLogger(__name__)
 
-# A score this high wakes even if the double-check can't confirm the name.
-CERTAIN = 0.97
 COOLDOWN = 4.0  # seconds after waking before listening again
+# The detector fires just before "…fred" ends; let this many more 80 ms chunks
+# arrive so the double-check hears the whole name.
+SETTLE_CHUNKS = 5
 SETTINGS_EVERY = 3.0
 
 
@@ -54,6 +55,7 @@ class WakeService:
         verifier: Optional[Verifier] = None,
         on_wake: Optional[Callable[[], None]] = None,
         chime: bool = True,
+        settle_chunks: int = SETTLE_CHUNKS,
     ) -> None:
         self.detector = detector or WakeDetector()
         self.verifier = verifier or Verifier()
@@ -64,6 +66,9 @@ class WakeService:
         self.stop_event = threading.Event()
         self._cooldown_until = 0.0
         self._last_settings = 0.0
+        self.settle_chunks = settle_chunks
+        self._settle = 0  # chunks still to wait before the double-check
+        self._peak = 0.0
 
     # -- settings ------------------------------------------------------------
 
@@ -90,12 +95,24 @@ class WakeService:
         score = self.detector(chunk)
         self.state.last_score = score
         if not self.state.listening or time.monotonic() < self._cooldown_until:
+            self._settle = 0
             return False
-        if score < sensitivity_to_threshold(self.state.sensitivity):
+        if self._settle:
+            self._peak = max(self._peak, score)
+            self._settle -= 1
+            if self._settle:
+                return False
+            score = self._peak
+        elif score < sensitivity_to_threshold(self.state.sensitivity):
             return False
-        heard, text = self.verifier.check(self.detector.recent_audio())
+        elif self.settle_chunks:
+            self._settle, self._peak = self.settle_chunks, score
+            return False
+        heard, text = self.verifier.check(self.detector.recent_audio(2.6))
         logger.info("Wake score %.2f, double-check %s (%r)", score, heard, text)
-        if heard is False and score < CERTAIN:
+        # The double-check has the last word. Only if it can't run at all
+        # (heard is None: Whisper not installed) does the score alone decide.
+        if heard is False:
             self._cooldown_until = time.monotonic() + 1.0
             return False
         self._cooldown_until = time.monotonic() + COOLDOWN

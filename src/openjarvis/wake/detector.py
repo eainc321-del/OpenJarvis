@@ -24,7 +24,7 @@ MODEL = RESOURCES / "hey_alfred.onnx"
 
 # Whisper's spellings of "Alfred" (and close mishearings worth accepting).
 _ALFRED = re.compile(
-    r"\b(alfred|alfrid|alfret|elfred|alfie|al fred|all fred|alfried|alford|alf red)\b",
+    r"\b(alfred|alfrid|alfret|elfred|al fred|all fred|alfried|alford|alf red)\b",
     re.I,
 )
 
@@ -36,7 +36,7 @@ def sensitivity_to_threshold(sensitivity: float) -> float:
     false starts become more likely.
     """
     s = min(1.0, max(0.0, sensitivity))
-    return round(0.85 - 0.6 * s, 3)  # 0 → 0.85, 0.5 → 0.55, 1 → 0.25
+    return round(0.8 - 0.6 * s, 3)  # 0 → 0.8, 0.5 → 0.5, 1 → 0.2
 
 
 class WakeDetector:
@@ -72,7 +72,7 @@ class WakeDetector:
 class Verifier:
     """Confirms a detection by transcribing it on this computer."""
 
-    def __init__(self, model_size: str = "tiny.en") -> None:
+    def __init__(self, model_size: str = "base.en") -> None:
         self.model_size = model_size
         self._model = None
 

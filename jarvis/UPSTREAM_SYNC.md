@@ -71,5 +71,7 @@ Keep this list current. It is the checklist for every upstream merge.
 | `src/openjarvis/server/api_routes.py` | Speech routes use the owner's voice settings (`personal.voice`); local voice fallback when a cloud voice fails | voice |
 | `src/openjarvis/server/app.py` | Loads a saved ElevenLabs key at startup | voice |
 | `tests/server/test_speech_routes.py` | Autouse fixture sets the owner's voice to "auto" so the config tests still apply | voice |
+| `pyproject.toml`, `uv.lock` | New `wake` extra (onnxruntime, sounddevice, pystray, Pillow, faster-whisper) | wake |
+| `.gitattributes` | Windows line endings for `*.cmd` and `*.ps1` | wake |
 | `frontend/src/components/Sidebar/*`, `pages/GetStartedPage.tsx` | Chat route `/` → `/chat` | 1 |
 | `frontend/src/lib/analytics-invitation.ts` | Server analytics lock also suppresses the first-run sharing dialog | 1 |

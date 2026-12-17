@@ -128,6 +128,18 @@ def wake_up(name: str = "Alfred") -> None:
     open_app(f"{server_url()}/chat?talk=1&greet=1")
 
 
+def open_home(name: str = "Alfred") -> bool:
+    """The desktop shortcut: start the server if needed and show the app."""
+    if not start_server():
+        logger.error("The assistant's server didn't start; see the server log")
+        return False
+    state = _request("/v1/personal/wake/state", timeout=3.0) or {}
+    if state.get("windows", 0) > 0 and focus_window(name):
+        return True
+    open_app(f"{server_url()}/")
+    return True
+
+
 def open_app(url: str) -> None:
     """Open the assistant as a full-screen app window (Edge or Chrome), else a tab."""
     browser = find_browser()

@@ -215,7 +215,7 @@ export function VoiceTab({
               <span className="text-[13px]" style={{ color: 'var(--color-text-tertiary)' }}>Wakes more easily</span>
             </div>
           </Row>
-          <Row label="Greeting" hint="What it says when it wakes up. Leave blank for “Good evening, …. What can I do for you?”">
+          <Row label="Greeting" hint="What it says when it wakes up. Leave blank for one like “Good evening, sir. What can I do for you?”">
             <input className="jos-input" maxLength={200} placeholder="e.g. Welcome home, sir." value={v.greeting} onChange={(e) => update({ greeting: e.target.value })} />
           </Row>
         </>
