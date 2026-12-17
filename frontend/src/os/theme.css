@@ -1,0 +1,257 @@
+/*
+ * jarvis-os: design tokens for the Jarvis OS shell (Phase 1).
+ *
+ * Imported after index.css. `:root.dark` (specificity 0,2,0) beats both the
+ * upstream `.dark` token block and the shadcn oklch `.dark` block, so the
+ * upstream files stay untouched and upstream merges stay clean.
+ *
+ * Palette (JARVIS_MASTER_PLAN.md §5):
+ *   charcoal #090D12 · panels #111920 · ice blue #80DCE8 · emerald #76BCA4
+ *   text #DCE9EF
+ */
+
+:root.dark {
+  --jos-bg: #090d12;
+  --jos-panel: #111920;
+  --jos-panel-raised: #16212a;
+  --jos-line: rgba(128, 220, 232, 0.1);
+  --jos-line-strong: rgba(128, 220, 232, 0.2);
+  --jos-ice: #80dce8;
+  --jos-emerald: #76bca4;
+  --jos-amber: #d9b26f;
+  --jos-danger: #e08a8a;
+  --jos-text: #dce9ef;
+  --jos-text-2: #9fb3bd;
+  --jos-text-3: #6f8590;
+
+  /* Upstream OpenJarvis tokens */
+  --color-bg: var(--jos-bg);
+  --color-bg-secondary: var(--jos-panel);
+  --color-bg-tertiary: var(--jos-panel-raised);
+  --color-surface: var(--jos-panel);
+  --color-sidebar: rgba(13, 19, 25, 0.86);
+  --color-border: var(--jos-line);
+  --color-border-subtle: rgba(128, 220, 232, 0.06);
+  --color-text: var(--jos-text);
+  --color-text-secondary: var(--jos-text-2);
+  --color-text-tertiary: var(--jos-text-3);
+  --color-text-inverse: var(--jos-bg);
+  --color-accent: var(--jos-ice);
+  --color-accent-hover: #a5e8f0;
+  --color-accent-subtle: rgba(128, 220, 232, 0.09);
+  --color-accent-glow: rgba(128, 220, 232, 0.22);
+  --color-accent-amber: var(--jos-amber);
+  --color-accent-amber-hover: #e6c58a;
+  --color-accent-amber-subtle: rgba(217, 178, 111, 0.12);
+  --color-accent-purple: #a9b8e6;
+  --color-accent-purple-hover: #c0cbee;
+  --color-accent-purple-subtle: rgba(169, 184, 230, 0.1);
+  --color-accent-blue-subtle: rgba(128, 220, 232, 0.09);
+  --color-success: var(--jos-emerald);
+  --color-warning: var(--jos-amber);
+  --color-error: var(--jos-danger);
+  --color-code-bg: #0c1318;
+  --color-input-bg: #0c1318;
+  --color-input-border: var(--jos-line-strong);
+  --color-user-bubble: rgba(128, 220, 232, 0.1);
+  --color-user-bubble-text: var(--jos-text);
+  --color-on-accent: var(--jos-bg);
+  --color-disabled-bg: #131c23;
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.45);
+  --shadow-md: 0 6px 18px -6px rgb(0 0 0 / 0.6);
+  --shadow-lg: 0 22px 48px -16px rgb(0 0 0 / 0.75);
+
+  /* shadcn tokens */
+  --background: var(--jos-bg);
+  --foreground: var(--jos-text);
+  --card: var(--jos-panel);
+  --card-foreground: var(--jos-text);
+  --popover: var(--jos-panel-raised);
+  --popover-foreground: var(--jos-text);
+  --primary: var(--jos-ice);
+  --primary-foreground: var(--jos-bg);
+  --secondary: var(--jos-panel-raised);
+  --secondary-foreground: var(--jos-text);
+  --muted: var(--jos-panel-raised);
+  --muted-foreground: var(--jos-text-2);
+  --accent: rgba(128, 220, 232, 0.1);
+  --accent-foreground: var(--jos-text);
+  --destructive: var(--jos-danger);
+  --border: var(--jos-line);
+  --input: var(--jos-line-strong);
+  --ring: rgba(128, 220, 232, 0.5);
+  --chart-1: #80dce8;
+  --chart-2: #76bca4;
+  --chart-3: #9db4e8;
+  --chart-4: #c9b27c;
+  --chart-5: #b79ad9;
+  --sidebar: #0d1319;
+  --sidebar-foreground: var(--jos-text);
+  --sidebar-primary: var(--jos-ice);
+  --sidebar-primary-foreground: var(--jos-bg);
+  --sidebar-accent: rgba(128, 220, 232, 0.08);
+  --sidebar-accent-foreground: var(--jos-text);
+  --sidebar-border: var(--jos-line);
+  --sidebar-ring: rgba(128, 220, 232, 0.5);
+
+  --font-display: 'Geist Variable', system-ui, sans-serif;
+  --font-hud: 'SF Mono', 'JetBrains Mono', 'Cascadia Code', ui-monospace, monospace;
+  --jos-font: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --jos-mono: 'SF Mono', 'JetBrains Mono', 'Cascadia Code', ui-monospace, monospace;
+}
+
+:root.dark body {
+  font-family: var(--jos-font);
+  font-size: 15px;
+  letter-spacing: -0.005em;
+}
+
+:root.dark ::selection {
+  background-color: rgba(128, 220, 232, 0.3);
+  color: var(--jos-text);
+}
+
+@layer components {
+/* Readability floor: nothing renders below 12px in the OS shell. */
+.jos-root .text-\[10px\],
+.jos-root .text-\[11px\] {
+  font-size: 12px !important;
+}
+
+/* ── Shell primitives ─────────────────────────────────────────────── */
+
+.jos-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(1200px 700px at 62% 38%, rgba(128, 220, 232, 0.055), transparent 60%),
+    radial-gradient(900px 600px at 10% 110%, rgba(118, 188, 164, 0.04), transparent 60%),
+    var(--color-bg);
+}
+
+.jos-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(128, 220, 232, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(128, 220, 232, 0.035) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse at 60% 40%, black 20%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse at 60% 40%, black 20%, transparent 75%);
+}
+
+.jos-panel {
+  background: linear-gradient(180deg, rgba(22, 33, 42, 0.72), rgba(17, 25, 32, 0.72));
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.jos-label {
+  font-family: var(--jos-mono, ui-monospace, monospace);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-text-tertiary);
+}
+
+.jos-mono {
+  font-family: var(--jos-mono, ui-monospace, monospace);
+}
+
+.jos-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 160ms, border-color 160ms, color 160ms, opacity 160ms;
+  border: 1px solid var(--color-border);
+  background: rgba(128, 220, 232, 0.04);
+  color: var(--color-text);
+}
+.jos-btn:hover { border-color: var(--jos-line-strong, rgba(128,220,232,.2)); background: rgba(128, 220, 232, 0.08); }
+.jos-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.jos-btn-primary {
+  background: var(--color-accent);
+  border-color: transparent;
+  color: var(--color-on-accent);
+}
+.jos-btn-primary:hover { background: var(--color-accent-hover); border-color: transparent; }
+
+.jos-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--color-input-border);
+  background: var(--color-input-bg);
+  color: var(--color-text);
+  font-size: 15px;
+  outline: none;
+  transition: border-color 160ms, box-shadow 160ms;
+}
+textarea.jos-input { height: auto; padding: 10px 12px; line-height: 1.5; }
+.jos-input:focus {
+  border-color: rgba(128, 220, 232, 0.5);
+  box-shadow: 0 0 0 3px rgba(128, 220, 232, 0.12);
+}
+
+.jos-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+  transition: background 140ms, color 140ms;
+  cursor: pointer;
+  position: relative;
+  width: 100%;
+  text-align: left;
+}
+.jos-nav-item:hover { background: rgba(128, 220, 232, 0.05); color: var(--color-text); }
+.jos-nav-item[data-active='true'] {
+  background: rgba(128, 220, 232, 0.08);
+  color: var(--color-text);
+}
+.jos-nav-item[data-active='true']::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 10px;
+  bottom: 10px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--color-accent);
+}
+
+.jos-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+@keyframes jos-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.jos-enter { animation: jos-fade-up 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .jos-enter { animation: none; }
+  .jos-btn, .jos-input, .jos-nav-item { transition: none; }
+}
+}

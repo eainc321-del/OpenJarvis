@@ -48,13 +48,19 @@ interface ConversationStore {
   activeId: string | null;
 }
 
+// jarvis-os: conversations are kept per business workspace. With no scope
+// set (upstream behaviour, tests) the original key is used unchanged.
+let conversationScope: string | null = null;
+const conversationsKey = (): string =>
+  conversationScope ? `${CONVERSATIONS_KEY}:${conversationScope}` : CONVERSATIONS_KEY;
+
 function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
 
 function loadConversations(): ConversationStore {
   try {
-    const raw = localStorage.getItem(CONVERSATIONS_KEY);
+    const raw = localStorage.getItem(conversationsKey());
     if (!raw) return { version: 1, conversations: {}, activeId: null };
     const parsed = JSON.parse(raw);
     if (parsed.version === 1) {
@@ -72,7 +78,7 @@ function loadConversations(): ConversationStore {
       }
       if (repaired) {
         try {
-          localStorage.setItem(CONVERSATIONS_KEY, JSON.stringify(parsed));
+          localStorage.setItem(conversationsKey(), JSON.stringify(parsed));
         } catch {
           // Keep the repaired conversations usable in memory when storage is
           // read-only or full. A failed best-effort writeback must not make
@@ -88,7 +94,7 @@ function loadConversations(): ConversationStore {
 }
 
 function saveConversations(store: ConversationStore): void {
-  localStorage.setItem(CONVERSATIONS_KEY, JSON.stringify(store));
+  localStorage.setItem(conversationsKey(), JSON.stringify(store));
 }
 
 export type ThemeMode = 'light' | 'dark' | 'system';
@@ -114,7 +120,7 @@ interface Settings {
 
 function loadSettings(): Settings {
   const defaults: Settings = {
-    theme: 'system',
+    theme: 'dark', // jarvis-os: dark by default
     apiUrl: '',
     apiKey: '',
     fontSize: 'default',
@@ -605,3 +611,21 @@ export const useAppStore = create<AppState>((set, get) => {
 });
 
 export { generateId };
+
+/**
+ * jarvis-os: switch the visible conversation history to one workspace's.
+ * Passing null returns to the unscoped (upstream) history.
+ */
+export function setConversationScope(scope: string | null): void {
+  if (scope === conversationScope) return;
+  conversationScope = scope;
+  const stored = loadConversations();
+  const active = stored.activeId ? stored.conversations[stored.activeId] : undefined;
+  useAppStore.setState({
+    conversations: Object.values(stored.conversations).sort(
+      (a, b) => b.updatedAt - a.updatedAt,
+    ),
+    activeId: active ? stored.activeId : null,
+    messages: active ? active.messages : [],
+  });
+}

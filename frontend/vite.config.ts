@@ -28,8 +28,8 @@ export default defineConfig({
         name: 'OpenJarvis',
         short_name: 'Jarvis',
         description: 'On-device AI assistant',
-        theme_color: '#161618',
-        background_color: '#161618',
+        theme_color: '#090D12',
+        background_color: '#090D12',
         display: 'standalone',
         icons: [
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
@@ -43,6 +43,8 @@ export default defineConfig({
     }),
   ],
   build: {
+    // jarvis-os: never inline fonts as data: URLs; the server's CSP blocks them.
+    assetsInlineLimit: (file: string) => (/\.(woff2?|ttf)$/.test(file) ? false : undefined),
     outDir: '../src/openjarvis/server/static',
     emptyOutDir: true,
     // Preserve the Vite 6 browser baseline for existing desktop webviews.

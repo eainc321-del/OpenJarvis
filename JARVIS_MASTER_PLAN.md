@@ -662,6 +662,22 @@ Estimates assume one experienced full-stack developer working with AI assistance
 - Split the 4k-line pages into feature modules.
 - **Exit:** the existing features work in the new look; Lighthouse accessibility score ≥ 95; the core runs at 60 fps on a mid-range laptop.
 
+> **Status: first pass ready for design review (2026-12-17).** Scope was adjusted at the owner's request; see ADR 0007.
+> - **Done:**
+>   - OS shell with rail, workspace switcher and top bar.
+>   - Command screen with the animated core, in six states with a preview control.
+>   - Palette and Geist font, dark by default.
+>   - Accounts, profiles and workspaces with roles, brought forward from Phase 2.
+>   - Per-workspace assistant settings, saved but not yet applied.
+>   - Chats separated by workspace.
+> - **Changed:** the core uses Canvas 2D instead of react-three-fiber (no new dependency).
+> - **Not done yet:**
+>   - removing the duplicate token system;
+>   - restyling the shadcn primitives and the chat side panel;
+>   - splitting the large pages;
+>   - mobile navigation;
+>   - Lighthouse and frame-rate checks.
+
 ### Phase 2: Identity and multi-tenant workspaces (3–4 weeks)
 
 - `platform/` package: orgs, workspaces, users, memberships, roles, API keys, audit.

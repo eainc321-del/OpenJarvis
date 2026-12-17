@@ -16,10 +16,19 @@ export function offerAnalyticsChoice({
   if (!ready) return;
   if (analyticsDisabledAtBuild()) return;
   if (!sharingModalSeen) {
-    open();
-    markSharingModalSeen();
-    localStorage.setItem(ANALYTICS_SEEN_KEY, 'true');
-    return;
+    // jarvis-os: a server deployed with analytics locked off never shows the
+    // sharing dialog. If the server can't be asked, offer it as before.
+    let active = true;
+    const finish = (show: boolean) => {
+      if (!active) return;
+      if (show) open();
+      markSharingModalSeen();
+      localStorage.setItem(ANALYTICS_SEEN_KEY, 'true');
+    };
+    fetchAnalyticsIdentity()
+      .then((identity) => finish(!identity.locked))
+      .catch(() => finish(true));
+    return () => { active = false; };
   }
   if (localStorage.getItem(ANALYTICS_SEEN_KEY)) return;
 

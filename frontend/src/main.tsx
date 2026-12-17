@@ -8,20 +8,27 @@ import App from './App';
 import { initApiBase } from './lib/api';
 import { initAnalytics } from './lib/analytics';
 import './index.css';
+// jarvis-os: OS shell font and palette (Phase 1).
+import '@fontsource-variable/geist';
+import './os/theme.css';
 
 function applyTheme() {
   try {
     const raw = localStorage.getItem('openjarvis-settings');
     const settings = raw ? JSON.parse(raw) : {};
-    const theme = settings.theme || 'system';
-    if (theme === 'dark') {
+    // jarvis-os: dark is the default; 'system' follows the OS preference.
+    const theme = settings.theme || 'dark';
+    const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true;
+    if (theme === 'dark' || (theme === 'system' && prefersDark)) {
       document.documentElement.classList.add('dark');
       document.documentElement.classList.remove('light');
     } else if (theme === 'light') {
       document.documentElement.classList.add('light');
       document.documentElement.classList.remove('dark');
     }
-  } catch { /* use system default */ }
+  } catch {
+    document.documentElement.classList.add('dark');
+  }
 }
 
 applyTheme();

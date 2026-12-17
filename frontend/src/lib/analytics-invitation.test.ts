@@ -29,7 +29,7 @@ const invitation = (sharingModalSeen: boolean) => ({
 });
 
 describe('analytics invitation after setup', () => {
-  it('does not consume a fresh user invitation while setup is incomplete', () => {
+  it('does not consume a fresh user invitation while setup is incomplete', async () => {
     const request = invitation(false);
     offerAnalyticsChoice(request);
     expect(request.open).not.toHaveBeenCalled();
@@ -37,10 +37,27 @@ describe('analytics invitation after setup', () => {
     expect(stored.has(seenKey)).toBe(false);
     expect(mocks.fetchIdentity).not.toHaveBeenCalled();
 
+    mocks.fetchIdentity.mockResolvedValue({ choice_recorded: false, locked: false });
     offerAnalyticsChoice({ ...request, ready: true });
-    expect(request.open).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(request.open).toHaveBeenCalledOnce());
     expect(request.markSharingModalSeen).toHaveBeenCalledOnce();
     expect(stored.get(seenKey)).toBe('true');
+  });
+
+  it('never shows the sharing dialog when the server locks analytics off', async () => {
+    const request = invitation(false);
+    mocks.fetchIdentity.mockResolvedValue({ choice_recorded: true, locked: true });
+    offerAnalyticsChoice({ ...request, ready: true });
+    await vi.waitFor(() => expect(request.markSharingModalSeen).toHaveBeenCalledOnce());
+    expect(request.open).not.toHaveBeenCalled();
+    expect(stored.get(seenKey)).toBe('true');
+  });
+
+  it('still offers the dialog to a fresh user when the server cannot be asked', async () => {
+    const request = invitation(false);
+    mocks.fetchIdentity.mockRejectedValueOnce(new Error('Server unavailable'));
+    offerAnalyticsChoice({ ...request, ready: true });
+    await vi.waitFor(() => expect(request.open).toHaveBeenCalledOnce());
   });
 
   it('waits for the desktop backend before checking an existing user choice', async () => {

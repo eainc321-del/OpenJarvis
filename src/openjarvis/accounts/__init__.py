@@ -1,6 +1,6 @@
 """Jarvis OS accounts layer: user accounts, business workspaces and roles.
 
-Phase 1 scope (see ``jarvis/adr/0007-phase-1-accounts-and-workspaces.md``):
+Phase 1 scope (see ``jarvis/adr/0007-phase-1-shell-accounts-and-workspaces.md``):
 
 * Users, workspaces, memberships with roles, and per-workspace assistant
   settings, stored in ``platform.db`` under the OpenJarvis home directory.

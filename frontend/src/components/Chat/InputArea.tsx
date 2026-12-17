@@ -13,6 +13,7 @@ import {
 } from '../../lib/chat-telemetry';
 import { MicButton } from './MicButton';
 import { useSpeech } from '../../hooks/useSpeech';
+import { takePendingDraft } from '../../os/draft';
 import type {
   ChatMessage,
   MessageTelemetry,
@@ -81,7 +82,8 @@ function useResearchCorpusSync(enabled: boolean): {
 }
 
 export function InputArea() {
-  const [input, setInput] = useState('');
+  // jarvis-os: start from a prompt typed on the Command screen, if any.
+  const [input, setInput] = useState(takePendingDraft);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
