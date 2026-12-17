@@ -112,8 +112,10 @@ def test_fresh_personal_workspace_is_honest(api):
     assert got["elevenlabs"]["status"] == "config_required"
     assert got["librelinkup"]["status"] == "disconnected"  # Health module off
     assert got["librelinkup"]["message"] == "The Health module is off."
-    assert got["gmail"]["status"] == "planned"
-    assert "phase D" in got["gmail"]["message"]
+    assert got["email"]["status"] == "disconnected"  # Email module off
+    assert got["email"]["message"] == "The Email module is off."
+    assert got["market_candles"]["status"] == "planned"
+    assert "phase E" in got["market_candles"]["message"]
     # Nothing is green before a real call worked.
     assert not [i for i in got.values() if i["status"] == "connected"]
     assert "while ALFRED runs" in api.get(f"{P}/integrations").json()["monitoring"]
@@ -167,7 +169,7 @@ def test_shopify_light_in_business_workspace(api, shop):
 
 def test_check_unknown_and_planned(api):
     assert api.post(f"{P}/integrations/nope/check").status_code == 404
-    r = api.post(f"{P}/integrations/gmail/check")
+    r = api.post(f"{P}/integrations/market_candles/check")
     assert r.json()["status"] == "planned"
 
 

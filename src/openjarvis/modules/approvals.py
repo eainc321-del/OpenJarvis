@@ -155,6 +155,7 @@ class ApprovalQueue:
         cost: str = "",
         reversible: Optional[bool] = None,
         undo: str = "",
+        private_note: str = "",
     ) -> dict:
         if kind not in self._handlers:
             raise ApprovalError(f"Nothing can carry out '{kind}'.")
@@ -179,6 +180,10 @@ class ApprovalQueue:
             "edits": [],
             "result": "",
         }
+        if private_note:
+            # Details (e.g. an email's text) are shown while it waits, and
+            # replaced by this note once it's decided or lapses.
+            item["private_note"] = private_note
         with self._lock:
             items = self._read()
             # The same proposal twice (e.g. asked again) replaces the old one.
@@ -223,6 +228,7 @@ class ApprovalQueue:
                 changed = True
             if i["status"] == "pending" and now - i["created_at"] > EXPIRE_AFTER:
                 i.update(status="expired", decided_at=now)
+                _scrub(i)
                 changed = True
         if changed:
             self._write(items)
@@ -242,6 +248,7 @@ class ApprovalQueue:
         raise ApprovalError("No such approval.")
 
     def _save(self, item: dict) -> dict:
+        _scrub(item)
         items = [i if i["id"] != item["id"] else item for i in self._read()]
         done = [i for i in items if i["status"] != "pending"]
         if len(done) > KEEP_DONE:
@@ -320,3 +327,10 @@ class ApprovalQueue:
             item.update(status="failed", result=str(exc) or exc.__class__.__name__)
         with self._lock:
             return self._save(item)
+
+
+def _scrub(item: dict) -> None:
+    """A private item keeps its details only while it waits."""
+    note = item.get("private_note")
+    if note and item.get("status") not in ("pending", "postponed", "running"):
+        item["details"] = note

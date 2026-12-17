@@ -38,6 +38,8 @@ SCOPES = [
     "read_merchant_managed_fulfillment_orders",
     "write_merchant_managed_fulfillment_orders",
 ]
+# Optional: payouts on the Store page (net profit works without it).
+OPTIONAL_SCOPES = ["read_shopify_payments_payouts"]
 
 
 class ShopifyError(RuntimeError):
@@ -196,6 +198,44 @@ class ShopifyClient:
                 break
             after = page.get("endCursor")
         return out
+
+    def order_details(self, search: str, limit: int = 5) -> list[dict]:
+        """Orders with customer, shipments and tracking (for email replies)."""
+        data = self.graphql(ORDER_DETAIL_QUERY, {"first": min(limit, 20), "q": search})
+        return (data.get("orders") or {}).get("nodes") or []
+
+    def order_fees(self, search: str, limit: int = 1000) -> dict[str, float]:
+        """Payment processing fees per order id, for orders matching ``search``."""
+        out: dict[str, float] = {}
+        after = None
+        while len(out) < limit:
+            data = self.graphql(
+                FEES_QUERY,
+                {"first": min(100, limit - len(out)), "after": after, "q": search},
+            )
+            conn = data.get("orders") or {}
+            for o in conn.get("nodes") or []:
+                total = 0.0
+                for t in o.get("transactions") or []:
+                    if t.get("status") != "SUCCESS":
+                        continue
+                    for f in t.get("fees") or []:
+                        try:
+                            total += float((f.get("amount") or {}).get("amount") or 0)
+                        except (TypeError, ValueError):
+                            pass
+                out[o["id"]] = total
+            page = conn.get("pageInfo") or {}
+            if not page.get("hasNextPage"):
+                break
+            after = page.get("endCursor")
+        return out
+
+    def payouts(self, limit: int = 10) -> list[dict]:
+        """Recent Shopify Payments payouts (needs read_shopify_payments_payouts)."""
+        data = self.graphql(PAYOUTS_QUERY, {"first": limit})
+        account = data.get("shopifyPaymentsAccount") or {}
+        return (account.get("payouts") or {}).get("nodes") or []
 
     def products(self, limit: int = 250) -> list[dict]:
         out: list[dict] = []
@@ -401,6 +441,38 @@ ORDERS_QUERY = """query AlfredOrders($first: Int!, $after: String, $q: String) {
       }
     }
     pageInfo { hasNextPage endCursor }
+  }
+}"""
+
+ORDER_DETAIL_QUERY = """query AlfredOrderDetail($first: Int!, $q: String) {
+  orders(first: $first, query: $q, sortKey: CREATED_AT, reverse: true) {
+    nodes {
+      id name createdAt cancelledAt email
+      displayFinancialStatus displayFulfillmentStatus returnStatus
+      customer { displayName email }
+      currentTotalPriceSet { shopMoney { amount currencyCode } }
+      totalRefundedSet { shopMoney { amount } }
+      lineItems(first: 20) { nodes { title variantTitle quantity } }
+      fulfillments(first: 10) {
+        createdAt status displayStatus inTransitAt deliveredAt estimatedDeliveryAt
+        trackingInfo(first: 5) { company number url }
+      }
+    }
+  }
+}"""
+
+FEES_QUERY = """query AlfredOrderFees($first: Int!, $after: String, $q: String) {
+  orders(first: $first, after: $after, query: $q) {
+    nodes { id transactions(first: 10) { status fees { amount { amount } } } }
+    pageInfo { hasNextPage endCursor }
+  }
+}"""
+
+PAYOUTS_QUERY = """query AlfredPayouts($first: Int!) {
+  shopifyPaymentsAccount {
+    payouts(first: $first, reverse: true, sortKey: ISSUED_AT) {
+      nodes { issuedAt status net { amount currencyCode } }
+    }
   }
 }"""
 

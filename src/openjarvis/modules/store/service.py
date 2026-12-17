@@ -62,24 +62,47 @@ class StoreService:
         modules,  # ModuleStore
         secrets,  # PersonalStore (get_secret / set_secret)
         client_factory: Callable[[Credentials], ShopifyClient] = ShopifyClient,
+        key: str = "",  # "" is the workspace's first store; others have an id
     ) -> None:
         self.modules = modules
         self.secrets = secrets
+        self.key = key
         self.client_factory = client_factory
         self._client: Optional[ShopifyClient] = None
         self._client_key: tuple = ()
         self._cache: dict[str, tuple[float, object]] = {}
         self._lock = threading.Lock()
 
+    # -- where this store's settings and keys live --------------------------------
+
+    def _cfg(self) -> dict:
+        cfg = self.modules.get("store")
+        if not self.key:
+            return cfg
+        extra = (cfg.get("stores") or {}).get(self.key) or {}
+        # Shared settings (like the low-stock level) come from the workspace.
+        return {"low_stock_threshold": cfg.get("low_stock_threshold", 5), **extra}
+
+    def _update(self, **values) -> None:
+        if not self.key:
+            self.modules.update("store", **values)
+            return
+        stores = dict(self.modules.get("store").get("stores") or {})
+        stores[self.key] = {**(stores.get(self.key) or {}), **values}
+        self.modules.update("store", stores=stores)
+
+    def _secret(self, name: str) -> str:
+        return name if not self.key else f"{name}:{self.key}"
+
     # -- connection ------------------------------------------------------------
 
     def credentials(self) -> Credentials:
-        cfg = self.modules.get("store")
+        cfg = self._cfg()
         return Credentials(
             shop=cfg.get("shop", ""),
-            access_token=self.secrets.get_secret(SECRET_TOKEN),
-            client_id=self.secrets.get_secret(SECRET_CLIENT_ID),
-            client_secret=self.secrets.get_secret(SECRET_CLIENT_SECRET),
+            access_token=self.secrets.get_secret(self._secret(SECRET_TOKEN)),
+            client_id=self.secrets.get_secret(self._secret(SECRET_CLIENT_ID)),
+            client_secret=self.secrets.get_secret(self._secret(SECRET_CLIENT_SECRET)),
         )
 
     def connected(self) -> bool:
@@ -115,25 +138,25 @@ class StoreService:
                 "Admin API access token)."
             )
         info = self.client_factory(creds).shop()  # raises if wrong
-        self.secrets.set_secret(SECRET_TOKEN, creds.access_token)
-        self.secrets.set_secret(SECRET_CLIENT_ID, creds.client_id)
-        self.secrets.set_secret(SECRET_CLIENT_SECRET, creds.client_secret)
-        self.modules.update(
-            "store",
+        self.secrets.set_secret(self._secret(SECRET_TOKEN), creds.access_token)
+        self.secrets.set_secret(self._secret(SECRET_CLIENT_ID), creds.client_id)
+        self.secrets.set_secret(self._secret(SECRET_CLIENT_SECRET), creds.client_secret)
+        extra = {} if self.key else {"enabled": True}
+        self._update(
             shop=creds.shop,
             shop_name=info.get("name", ""),
             currency=info.get("currencyCode", "USD"),
             timezone=info.get("ianaTimezone", "UTC"),
-            enabled=True,
             connected_at=time.time(),
+            **extra,
         )
         self.forget()
         return info
 
     def disconnect(self) -> None:
         for name in (SECRET_TOKEN, SECRET_CLIENT_ID, SECRET_CLIENT_SECRET):
-            self.secrets.set_secret(name, "")
-        self.modules.update("store", shop="", shop_name="", connected_at=None)
+            self.secrets.set_secret(self._secret(name), "")
+        self._update(shop="", shop_name="", connected_at=None)
         self.forget()
 
     def forget(self) -> None:
@@ -153,8 +176,9 @@ class StoreService:
         return value
 
     def settings(self) -> dict:
-        cfg = self.modules.get("store")
+        cfg = self._cfg()
         return {
+            "key": self.key,
             "shop": cfg.get("shop", ""),
             "shop_name": cfg.get("shop_name", ""),
             "currency": cfg.get("currency", "USD"),

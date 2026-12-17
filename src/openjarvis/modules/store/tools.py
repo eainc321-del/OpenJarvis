@@ -663,3 +663,79 @@ def register_store_executors(
         (Editable("quantity", "Available", "integer", 0, 1_000_000),),
         stock_text,
     )
+
+
+# -- across the workspace's stores (Phase D) ------------------------------------
+
+
+class _InsightTool(BaseTool):
+    name = ""
+    description = ""
+    parameters: dict = _obj({})
+
+    def __init__(self, stores: Callable[[], list], modules) -> None:
+        self.stores = stores
+        self.modules = modules
+        self.tool_id = self.name
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name=self.name,
+            description=self.description,
+            parameters=self.parameters,
+            category="store",
+            timeout_seconds=60.0,
+        )
+
+    def execute(self, **params: Any) -> ToolResult:
+        from openjarvis.modules.store import insights
+
+        try:
+            out = self.run(insights, **params)
+        except Exception as exc:  # noqa: BLE001 - reported to the model
+            return ToolResult(self.name, f"Store figures failed: {exc}", success=False)
+        return ToolResult(self.name, json.dumps(out, default=str))
+
+    def run(self, insights, **params: Any) -> Any:  # pragma: no cover
+        raise NotImplementedError
+
+
+class StoreProfit(_InsightTool):
+    name = "store_profit"
+    description = (
+        "Net profit for each of the workspace's stores (sales minus refunds, cost "
+        "of items, payment fees and ad spend), with the change on the period "
+        "before. Say when a figure is incomplete and why."
+    )
+    parameters = _obj({"period": {"type": "string", "enum": ["week", "month"]}})
+
+    def run(self, insights, period: str = "week", **_: Any) -> Any:
+        return insights.compare(self.stores(), self.modules, period)
+
+
+class StoreOpportunities(_InsightTool):
+    name = "store_opportunities"
+    description = (
+        "Products rising or falling, low-margin products, products often bought "
+        "together (bundle ideas) and multipack ideas, from the last 28 days."
+    )
+    parameters = _obj({"store": {"type": "string", "description": "Store name"}})
+
+    def run(self, insights, store: str = "", **_: Any) -> Any:
+        stores = self.stores()
+        if store:
+            want = store.lower()
+            stores = [
+                s
+                for s in stores
+                if want in (s.settings()["shop_name"] or s.settings()["shop"]).lower()
+            ] or stores
+        return [insights.opportunities(s) for s in stores[:3]]
+
+
+INSIGHT_TOOL_NAMES = frozenset({StoreProfit.name, StoreOpportunities.name})
+
+
+def insight_tools(stores: Callable[[], list], modules) -> list[BaseTool]:
+    return [StoreProfit(stores, modules), StoreOpportunities(stores, modules)]

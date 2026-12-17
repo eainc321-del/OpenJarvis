@@ -26,8 +26,16 @@ def _money(amount: float) -> dict:
 
 
 class FakeShop:
-    def __init__(self, now: Optional[datetime] = None) -> None:
+    def __init__(
+        self,
+        now: Optional[datetime] = None,
+        domain: str = SHOP,
+        name: str = "Alfred Demo Store",
+    ) -> None:
         self.now = now or datetime.now(timezone.utc)
+        self.domain = domain
+        self.name = name
+        self.payouts_allowed = True
         self.client_id = "demo-client-id"
         self.client_secret = "demo-client-secret"
         self.token = "fake-token-123"
@@ -143,7 +151,7 @@ class FakeShop:
         return httpx.MockTransport(self.handle)
 
     def handle(self, request: httpx.Request) -> httpx.Response:
-        if request.url.host != SHOP:
+        if request.url.host != self.domain:
             return httpx.Response(404, json={"errors": "Not Found"})
         if request.url.path == "/admin/oauth/access_token":
             form = dict(
@@ -174,17 +182,21 @@ class FakeShop:
         data = getattr(self, f"op_{op}", None)
         if data is None:
             return httpx.Response(200, json={"errors": [{"message": f"unknown {op}"}]})
-        return httpx.Response(200, json={"data": data(body.get("variables") or {})})
+        try:
+            out = data(body.get("variables") or {})
+        except PermissionError as exc:
+            return httpx.Response(200, json={"errors": [{"message": str(exc)}]})
+        return httpx.Response(200, json={"data": out})
 
     # -- operations ------------------------------------------------------------
 
     def op_AlfredShop(self, v: dict) -> dict:
         return {
             "shop": {
-                "name": "Alfred Demo Store",
+                "name": self.name,
                 "currencyCode": "USD",
                 "ianaTimezone": "America/New_York",
-                "myshopifyDomain": SHOP,
+                "myshopifyDomain": self.domain,
             }
         }
 
@@ -203,6 +215,61 @@ class FakeShop:
 
     def op_AlfredOrders(self, v: dict) -> dict:
         return {"orders": self._page(self._search(v.get("q") or ""), v)}
+
+    def op_AlfredOrderFees(self, v: dict) -> dict:
+        """Shopify Payments: 2.9% + $0.30 a paid order."""
+        found = self._search(v.get("q") or "")
+        page = self._page(found, v)
+        page["nodes"] = [
+            {
+                "id": o["id"],
+                "transactions": [
+                    {
+                        "status": "SUCCESS",
+                        "fees": [
+                            {
+                                "amount": {
+                                    "amount": f"{0.029 * self._gross(o) + 0.30:.2f}"
+                                }
+                            }
+                        ],
+                    }
+                ],
+            }
+            for o in page["nodes"]
+        ]
+        return {"orders": page}
+
+    def _gross(self, o: dict) -> float:
+        return sum(
+            float(li["discountedTotalSet"]["shopMoney"]["amount"])
+            for li in o["lineItems"]["nodes"]
+        )
+
+    def op_AlfredPayouts(self, v: dict) -> dict:
+        if not self.payouts_allowed:
+            raise PermissionError("Access denied for shopifyPaymentsAccount field.")
+        return {
+            "shopifyPaymentsAccount": {
+                "payouts": {
+                    "nodes": [
+                        {
+                            "issuedAt": _iso(self.now - timedelta(days=2)),
+                            "status": "PAID",
+                            "net": {"amount": "182.40", "currencyCode": "USD"},
+                        }
+                    ]
+                }
+            }
+        }
+
+    def op_AlfredOrderDetail(self, v: dict) -> dict:
+        q = v.get("q") or ""
+        found = self._search(q)
+        m = re.search(r"email:(\S+)", q)
+        if m:
+            found = [o for o in found if o.get("email") == m.group(1)]
+        return {"orders": {"nodes": found[: v.get("first", 5)]}}
 
     def op_AlfredProducts(self, v: dict) -> dict:
         return {"products": self._page(self.products, v)}
@@ -345,3 +412,18 @@ def client_factory(shop: FakeShop):
     from openjarvis.modules.store.shopify import ShopifyClient
 
     return lambda creds: ShopifyClient(creds, transport=shop.transport())
+
+
+def shops_factory(*shops: FakeShop):
+    """A client factory for several pretend shops (picked by domain)."""
+    from openjarvis.modules.store.shopify import ShopifyClient
+
+    by_host = {s.domain: s for s in shops}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        shop = by_host.get(request.url.host)
+        if shop is None:
+            return httpx.Response(404, json={"errors": "Not Found"})
+        return shop.handle(request)
+
+    return lambda creds: ShopifyClient(creds, transport=httpx.MockTransport(handle))

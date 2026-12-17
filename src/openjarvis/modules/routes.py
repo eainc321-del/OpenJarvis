@@ -6,6 +6,7 @@ Mounted inside the personal router, so everything lives under
 
 from __future__ import annotations
 
+import uuid
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -15,8 +16,12 @@ from openjarvis.modules.approvals import ApprovalError
 from openjarvis.modules.markets.sources import MarketDataError
 from openjarvis.modules.registry import module_info
 from openjarvis.modules.runtime import ModuleRuntime, get_manager, get_runtime
-from openjarvis.modules.store.shopify import SCOPES, ShopifyError
+from openjarvis.modules.store import insights
+from openjarvis.modules.store.service import StoreService
+from openjarvis.modules.store.shopify import SCOPES, ShopifyError, normalise_shop
 from openjarvis.modules.workspaces import WorkspaceManager
+
+MAX_STORES = 5
 
 router = APIRouter(tags=["personal"])
 
@@ -37,6 +42,8 @@ def _shop_call(fn):
     """Run a shop query; turn Shopify trouble into a readable 502."""
     try:
         return fn()
+    except HTTPException:
+        raise
     except ShopifyError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 - network and the like
@@ -157,23 +164,28 @@ def store_settings(
 # -- store: figures ----------------------------------------------------------
 
 
-def _need_store(rt: ModuleRuntime) -> None:
-    if not rt.store.connected():
+def _need_store(rt: ModuleRuntime, store: str = "") -> StoreService:
+    try:
+        svc = rt.store_by_key(store)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="No such store.") from None
+    if not svc.connected():
         raise HTTPException(status_code=409, detail="The store is not connected.")
+    return svc
 
 
 @router.get("/store/overview")
 def store_overview(
-    period: str = "week", rt: ModuleRuntime = Depends(runtime)
+    period: str = "week", store: str = "", rt: ModuleRuntime = Depends(runtime)
 ) -> dict[str, Any]:
-    _need_store(rt)
+    svc = _need_store(rt, store)
     if period not in ("today", "yesterday", "week", "month"):
         raise HTTPException(status_code=422, detail="Unknown period.")
 
     def build() -> dict[str, Any]:
-        data = rt.store.overview()
+        data = svc.overview()
         if period not in ("today", "week"):
-            data["selected"] = rt.store.sales(period)
+            data["selected"] = svc.sales(period)
         else:
             data["selected"] = data[period]
         return data
@@ -183,19 +195,172 @@ def store_overview(
 
 @router.get("/store/products")
 def store_products(
-    search: str = "", rt: ModuleRuntime = Depends(runtime)
+    search: str = "", store: str = "", rt: ModuleRuntime = Depends(runtime)
 ) -> dict[str, Any]:
-    _need_store(rt)
-    items = _shop_call(
-        lambda: rt.store.find_products(search) if search else rt.store.products()
-    )
+    svc = _need_store(rt, store)
+    items = _shop_call(lambda: svc.find_products(search) if search else svc.products())
     return {"products": items}
 
 
 @router.post("/store/refresh")
 def store_refresh(rt: ModuleRuntime = Depends(runtime)) -> dict[str, bool]:
-    rt.store.forget()
+    for svc in rt.stores():
+        svc.forget()
     return {"ok": True}
+
+
+# -- more stores, profit, opportunities (Phase D) -----------------------------
+
+
+def _store_row(svc: StoreService) -> dict[str, Any]:
+    s = svc.settings()
+    return {
+        "key": s["key"],
+        "shop": s["shop"],
+        "shop_name": s["shop_name"],
+        "currency": s["currency"],
+        "connected": svc.connected(),
+    }
+
+
+@router.get("/store/stores")
+def store_list(rt: ModuleRuntime = Depends(runtime)) -> dict[str, Any]:
+    return {"stores": [_store_row(s) for s in rt.stores()], "max": MAX_STORES}
+
+
+@router.post("/store/stores")
+def store_add(
+    body: ConnectBody, rt: ModuleRuntime = Depends(runtime)
+) -> dict[str, Any]:
+    if not rt.on("store"):
+        raise HTTPException(409, "Switch the Store module on first (Modules).")
+    if not rt.store.connected():
+        raise HTTPException(409, "Connect your first store on the Store page.")
+    stores = rt.stores()
+    if len(stores) >= MAX_STORES:
+        raise HTTPException(422, f"Up to {MAX_STORES} stores per workspace.")
+    shop = normalise_shop(body.shop)
+    if any(s.settings()["shop"] == shop for s in stores if s.connected()):
+        raise HTTPException(422, "That store is already connected here.")
+    key = uuid.uuid4().hex[:6]
+    svc = StoreService(rt.modules, rt.secrets, rt.store.client_factory, key=key)
+    try:
+        svc.connect(body.shop, body.access_token, body.client_id, body.client_secret)
+    except ShopifyError as exc:
+        _forget_store(rt, key)
+        raise HTTPException(422, str(exc)) from exc
+    return store_list(rt)
+
+
+def _forget_store(rt: ModuleRuntime, key: str) -> None:
+    stores = dict(rt.modules.get("store").get("stores") or {})
+    stores.pop(key, None)
+    rt.modules.update("store", stores=stores)
+
+
+@router.delete("/store/stores/{key}")
+def store_remove(key: str, rt: ModuleRuntime = Depends(runtime)) -> dict[str, Any]:
+    if not key:
+        raise HTTPException(422, "Disconnect your first store on the Store page.")
+    try:
+        svc = rt.store_by_key(key)
+    except KeyError:
+        raise HTTPException(404, "No such store.") from None
+    svc.disconnect()
+    _forget_store(rt, key)
+    entries = [e for e in insights.ad_entries(rt.modules) if e.get("store") != key]
+    rt.modules.update("store", ad_spend=entries)
+    return store_list(rt)
+
+
+def _insight(fn):
+    def run():
+        try:
+            return fn()
+        except insights.InsightError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    return _shop_call(run)
+
+
+@router.get("/store/profit")
+def store_profit(
+    period: str = "week", store: str = "", rt: ModuleRuntime = Depends(runtime)
+) -> dict[str, Any]:
+    svc = _need_store(rt, store)
+    return _insight(lambda: insights.profit(svc, rt.modules, period))
+
+
+@router.get("/store/compare")
+def store_compare(
+    period: str = "week", rt: ModuleRuntime = Depends(runtime)
+) -> dict[str, Any]:
+    stores = rt.connected_stores()
+    if not stores:
+        raise HTTPException(409, "No store is connected.")
+    return _insight(lambda: insights.compare(stores, rt.modules, period))
+
+
+@router.get("/store/opportunities")
+def store_opportunities(
+    store: str = "", rt: ModuleRuntime = Depends(runtime)
+) -> dict[str, Any]:
+    svc = _need_store(rt, store)
+    return _insight(lambda: insights.opportunities(svc))
+
+
+@router.get("/store/payouts")
+def store_payouts(store: str = "", rt: ModuleRuntime = Depends(runtime)) -> dict:
+    svc = _need_store(rt, store)
+    return insights.payouts(svc)
+
+
+@router.get("/store/ad-spend")
+def ad_spend_list(rt: ModuleRuntime = Depends(runtime)) -> dict[str, Any]:
+    names = {
+        s.key: s.settings()["shop_name"] or s.settings()["shop"] for s in rt.stores()
+    }
+    items = sorted(
+        insights.ad_entries(rt.modules), key=lambda e: e["start"], reverse=True
+    )
+    return {
+        "entries": [
+            {**e, "store_name": names.get(e.get("store", ""), "")} for e in items
+        ],
+        "platforms": list(insights.PLATFORMS),
+    }
+
+
+class AdSpendBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    store: str = Field(default="", max_length=20)
+    platform: str = Field(max_length=20)
+    start: str = Field(max_length=10)
+    end: str = Field(default="", max_length=10)
+    amount: float = Field(ge=0, le=10_000_000)
+
+
+@router.post("/store/ad-spend")
+def ad_spend_add(body: AdSpendBody, rt: ModuleRuntime = Depends(runtime)) -> dict:
+    try:
+        rt.store_by_key(body.store)
+    except KeyError:
+        raise HTTPException(404, "No such store.") from None
+    _insight(
+        lambda: insights.add_ad_spend(
+            rt.modules, body.store, body.platform, body.start, body.end, body.amount
+        )
+    )
+    for svc in rt.stores():
+        svc.forget()
+    return ad_spend_list(rt)
+
+
+@router.delete("/store/ad-spend/{entry_id}")
+def ad_spend_delete(entry_id: str, rt: ModuleRuntime = Depends(runtime)) -> dict:
+    if not insights.delete_ad_spend(rt.modules, entry_id):
+        raise HTTPException(404, "No such entry.")
+    return ad_spend_list(rt)
 
 
 # -- approvals (every workspace's, in one place) -----------------------------
@@ -566,3 +731,7 @@ router.include_router(executive_router)
 from openjarvis.modules.health.routes import router as health_router  # noqa: E402
 
 router.include_router(health_router)
+
+from openjarvis.modules.comms.routes import router as email_router  # noqa: E402
+
+router.include_router(email_router)

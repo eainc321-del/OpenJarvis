@@ -20,6 +20,7 @@ from openjarvis.modules.store.shopify import (
     ShopifyError,
     normalise_shop,
 )
+from openjarvis.modules.store.tools import INSIGHT_TOOL_NAMES
 from openjarvis.modules.store.tools import TOOL_NAMES as STORE_TOOLS
 from openjarvis.modules.workspaces import WorkspaceManager
 from openjarvis.personal.routes import router
@@ -29,7 +30,7 @@ from tests.personal.fake_shopify import SHOP, FakeShop, client_factory
 
 P = "/v1/personal"
 # The store brings its own tools and the approval ones.
-TOOL_NAMES = STORE_TOOLS | APPROVAL_TOOLS
+TOOL_NAMES = STORE_TOOLS | APPROVAL_TOOLS | INSIGHT_TOOL_NAMES
 
 
 @pytest.fixture

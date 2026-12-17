@@ -113,6 +113,8 @@ class WorkspaceManager:
             self.home / "notifications.json", clock=lambda: self.clock()
         )
         self.agent: Any = None
+        self.engine: Any = None  # the server's engine, for module writing
+        self.model = ""
         self._upgrade()
         from openjarvis.modules.approval_tools import Heard
         from openjarvis.modules.executive.service import Executive
@@ -344,6 +346,9 @@ class WorkspaceManager:
                         secrets, modules=modules, approvals=approvals, workspace=ws
                     )
                 rt.model_task = lambda: self.router.last_task
+                comms = getattr(rt, "comms", None)
+                if comms is not None and comms.writer is None:
+                    comms.writer = self.write
                 self._runtimes[ws.id] = rt
             return rt
 
@@ -363,8 +368,41 @@ class WorkspaceManager:
             if all(a["id"] != alert["id"] for a in self._queued):
                 self._queued.append(alert)
 
+    def write(self, system: str, user: str) -> str:
+        """One model call for a module (an email draft or summary).
+
+        Goes through the server's engine, so the router picks the model,
+        records the cost and keeps to the budget.
+        """
+        engine = self.engine
+        if engine is None:
+            raise RuntimeError("No AI model is running.")
+        from openjarvis.core.types import Message, Role
+
+        msgs = [
+            Message(role=Role.SYSTEM, content=system),
+            Message(role=Role.USER, content=user),
+        ]
+        s = self.router.settings()
+        models = [m for m in (s["chat"] if s["enabled"] else "", self.model) if m]
+        error: Optional[Exception] = None
+        for model in dict.fromkeys(models):
+            try:
+                out = engine.generate(
+                    msgs, model=model, temperature=0.3, max_tokens=900
+                )
+            except Exception as exc:  # noqa: BLE001 - try the next model
+                error = exc
+                continue
+            text = str((out or {}).get("content") or "").strip()
+            if text:
+                return text
+        raise RuntimeError(f"The AI model couldn't write it ({error or 'no reply'}).")
+
     def install_router(self, app: Any) -> None:
         """Route the server's model calls (idempotent; cheap to repeat)."""
+        self.engine = getattr(app.state, "engine", None) or self.engine
+        self.model = getattr(app.state, "model", "") or self.model
         self.router.install(getattr(app.state, "engine", None))
         agent = getattr(app.state, "agent", None)
         self.router.install(getattr(agent, "_engine", None))

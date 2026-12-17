@@ -139,15 +139,18 @@ CATALOGUE: tuple[Capability, ...] = (
         notes="Instead of LibreLinkUp, for owners who already run Nightscout.",
     ),
     Capability(
-        "gmail",
-        "Gmail",
+        "email",
+        "Email (Gmail, Microsoft 365, iCloud, Zoho, IMAP)",
         "Communications",
         "any",
-        reads="Mail and labels",
-        writes="Drafts (sending waits for your yes)",
-        auth="Google sign-in",
+        reads="Inbox and sent mail, read-only (nothing is marked read, moved "
+        "or deleted)",
+        writes="Replies you approve (and, only if you choose level 3, routine "
+        "delivery updates with real tracking)",
+        auth="App password (IMAP and SMTP)",
         cost="Free",
-        phase="D",
+        notes="One mailbox per workspace. Checked every 5 minutes while ALFRED "
+        "runs. Stored encrypted on this PC.",
     ),
     Capability(
         "google_calendar",
@@ -169,8 +172,8 @@ CATALOGUE: tuple[Capability, ...] = (
         writes="None",
         auth="Sign-in plus the platform's app review",
         cost="Free",
-        notes="Meta's app review can take weeks.",
-        phase="D",
+        notes="Not connected: the ad platforms' app review can take weeks. "
+        "Enter ad spend on the Store page meanwhile.",
     ),
     Capability(
         "market_candles",
@@ -409,8 +412,7 @@ def status_for(cap: Capability, rt, personal_store=None, calendar=None) -> dict:
             if health.source() == other and health.connected():
                 return {
                     "status": DISCONNECTED,
-                    "message": "Not used: glucose comes from "
-                    f"{BY_ID[other].name}.",
+                    "message": f"Not used: glucose comes from {BY_ID[other].name}.",
                     "off": True,
                 }
             return {
@@ -418,6 +420,28 @@ def status_for(cap: Capability, rt, personal_store=None, calendar=None) -> dict:
                 "message": "Connect it on the Health page.",
             }
         return _from_health(cap.id, "Connected; not read yet.")
+    if cap.id == "email":
+        comms = getattr(rt, "comms", None)
+        if comms is None or not rt.on("email"):
+            return {
+                "status": DISCONNECTED,
+                "message": "The Email module is off.",
+                "off": True,
+            }
+        if not comms.connected():
+            return {
+                "status": CONFIG_REQUIRED,
+                "message": "Connect the mailbox on the Email page.",
+            }
+        out = _from_health("email", "Connected; not checked yet.")
+        out["account"] = comms.settings()["address"]
+        return out
+    if cap.id == "meta_ads":
+        return {
+            "status": CONFIG_REQUIRED,
+            "message": "Not connected: needs Meta's or TikTok's app review. "
+            "Enter ad spend by hand on the Store page.",
+        }
     if cap.id == "google_calendar":
         if calendar is None or not calendar.connected():
             return {
@@ -489,9 +513,9 @@ def _probe(cap_id: str, rt, calendar=None):
         return "finnhub", lambda: rt.markets.stocks_factory(key).quote("AAPL")
     if cap_id in ("librelinkup", "nightscout"):
         # sync() records its own result; force a real call now.
-        return cap_id, None if rt.health is None else (
-            lambda: _health_probe(rt.health)
-        )
+        return cap_id, None if rt.health is None else (lambda: _health_probe(rt.health))
+    if cap_id == "email" and getattr(rt, "comms", None) is not None:
+        return "email", lambda: rt.comms.sync(force=True)
     if cap_id == "google_calendar" and calendar is not None:
         from datetime import date
 

@@ -40,6 +40,15 @@ CATALOG: list[ModuleInfo] = [
         "business",
     ),
     ModuleInfo(
+        "email",
+        "Email",
+        "Customer and supplier email sorted and tracked, matched to Shopify "
+        "orders, with checked reply drafts that wait for your approval, and "
+        "a supplier quote table.",
+        True,
+        "any",
+    ),
+    ModuleInfo(
         "research",
         "Product research",
         "Find and score winning products: demand, competition and margin.",
