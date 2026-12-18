@@ -30,6 +30,9 @@ from openjarvis.modules.health.tools import health_tools
 from openjarvis.modules.markets.service import MarketsService
 from openjarvis.modules.markets.tools import TOOL_NAMES as MARKETS_TOOL_NAMES
 from openjarvis.modules.markets.tools import markets_tools
+from openjarvis.modules.ops.service import OpsService
+from openjarvis.modules.ops.tools import TOOL_NAMES as OPS_TOOL_NAMES
+from openjarvis.modules.ops.tools import ops_tools
 from openjarvis.modules.registry import ModuleStore, module_info
 from openjarvis.modules.store.service import StoreService
 from openjarvis.modules.store.tools import (
@@ -51,6 +54,7 @@ TOOL_NAMES = (
     | HEALTH_TOOL_NAMES
     | EMAIL_TOOL_NAMES
     | INSIGHT_TOOL_NAMES
+    | OPS_TOOL_NAMES
 )
 
 HEALTH_STAYS_LOCAL = (
@@ -71,6 +75,7 @@ class ModuleRuntime:
         workspace: Any = None,  # workspaces.Workspace; None: a personal one
         health: Optional[HealthService] = None,
         comms: Optional[CommsService] = None,
+        ops: Optional[OpsService] = None,
     ) -> None:
         self.workspace = workspace
         self.secrets = secrets
@@ -92,6 +97,10 @@ class ModuleRuntime:
             stores=self.connected_stores,
             approvals=self.approvals,
         )
+        # Operations: the business's own system, business workspaces only.
+        self.ops: Optional[OpsService] = None
+        if self.kind == "business":
+            self.ops = ops or OpsService(self.modules, secrets)
         # How the latest model call was routed ("health", "local", "chat", ...),
         # set by the workspace manager from the model router.
         self.model_task: Any = lambda: ""
@@ -141,6 +150,9 @@ class ModuleRuntime:
     def email_active(self) -> bool:
         return self.on("email") and self.comms.connected()
 
+    def ops_active(self) -> bool:
+        return self.ops is not None and self.on("ops") and self.ops.connected()
+
     def markets_active(self) -> bool:
         return self.on("markets")
 
@@ -153,6 +165,7 @@ class ModuleRuntime:
             or self.markets_active()
             or self.health_active()
             or self.email_active()
+            or self.ops_active()
         )
 
     def health_gate(self) -> str:
@@ -179,6 +192,8 @@ class ModuleRuntime:
                     ApprovalsList(self.approvals),
                     ApprovalsDecide(self.approvals, self.heard),
                 ]
+        if self.ops_active():
+            out += ops_tools(self.ops)
         if self.markets_active():
             out += markets_tools(self.markets)
         if self.health_active():
@@ -249,6 +264,16 @@ class ModuleRuntime:
                 "a likely scam. You can't send email yourself: email_draft_reply "
                 "writes a checked reply and puts it in the Approvals inbox."
             )
+        if self.ops_active():
+            name = self.ops.settings()["name"] or "the business"
+            notes.append(
+                f"You can read {name}'s own business system with the ops_ tools: "
+                "orders, delivery runs, stock by yard, stock on its way, money "
+                "owed and unanswered inquiries. Use them for questions about the "
+                "business and quote their figures with their time; never guess. "
+                "Customers appear by order number only. You can only read it: "
+                "you cannot change orders, stock or dispatch."
+            )
         if self.markets_active():
             notes.append(
                 "You keep the user's stock and crypto watchlist. For prices and "
@@ -287,6 +312,11 @@ class ModuleRuntime:
                 out.extend(self.comms.alerts())
             except Exception as exc:  # noqa: BLE001 - mailbox unreachable
                 logger.info("Email alerts unavailable: %s", exc)
+        if self.ops_active():
+            try:
+                out.extend(self.ops.alerts())
+            except Exception as exc:  # noqa: BLE001 - business system down
+                logger.info("Operations alerts unavailable: %s", exc)
         if self.markets_active():
             try:
                 out.extend(self.markets.alerts())
@@ -312,6 +342,11 @@ class ModuleRuntime:
                 parts.append(self.comms.briefing())
             except Exception as exc:  # noqa: BLE001
                 logger.info("Email briefing unavailable: %s", exc)
+        if self.ops_active():
+            try:
+                parts.append(self.ops.briefing())
+            except Exception as exc:  # noqa: BLE001
+                logger.info("Operations briefing unavailable: %s", exc)
         if self.markets_active():
             try:
                 parts.append(self.markets.briefing())

@@ -49,6 +49,15 @@ CATALOG: list[ModuleInfo] = [
         "any",
     ),
     ModuleInfo(
+        "ops",
+        "Operations",
+        "Your business system (orders, deliveries, stock by yard, money owed, "
+        "inquiries) read through its own read-only ALFRED API, with alerts and "
+        "a daily picture. ALFRED never changes anything there.",
+        True,
+        "business",
+    ),
+    ModuleInfo(
         "research",
         "Product research",
         "Find and score winning products: demand, competition and margin.",

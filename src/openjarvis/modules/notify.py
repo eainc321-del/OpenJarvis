@@ -52,6 +52,11 @@ CATEGORIES: tuple[Category, ...] = (
     Category("email.urgent", "Urgent emails", "high", "email"),
     Category("email.overdue", "Emails waiting too long", "high", "email"),
     Category("email.suspicious", "Possible scam emails", "medium", "email"),
+    Category("ops.stock", "Oversold stock", "high", "ops"),
+    Category("ops.money", "Money owed too long", "high", "ops"),
+    Category("ops.inquiry", "Inquiries waiting too long", "high", "ops"),
+    Category("ops.dispatch", "Deliveries late or not confirmed", "high", "ops"),
+    Category("ops.alert", "Alerts from your business system", "medium", "ops"),
     Category("markets.rule", "Your price alerts", "high", "markets"),
     Category("markets.move", "Big daily moves", "medium", "markets"),
     Category(

@@ -735,3 +735,7 @@ router.include_router(health_router)
 from openjarvis.modules.comms.routes import router as email_router  # noqa: E402
 
 router.include_router(email_router)
+
+from openjarvis.modules.ops.routes import router as ops_router  # noqa: E402
+
+router.include_router(ops_router)

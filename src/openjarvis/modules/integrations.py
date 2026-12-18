@@ -153,6 +153,20 @@ CATALOGUE: tuple[Capability, ...] = (
         "runs. Stored encrypted on this PC.",
     ),
     Capability(
+        "ops_api",
+        "Your business system (read-only ALFRED API)",
+        "Operations",
+        "business",
+        reads="Orders, delivery runs, stock by yard, stock on its way, money "
+        "owed, unanswered inquiries (customers by order number only)",
+        writes="None",
+        auth="One read-only key from your developer, kept in Windows' "
+        "credential vault",
+        cost="Free (your developer adds the API once; see jarvis/OPS_API.md)",
+        notes="Checked every 15 minutes while ALFRED runs. A refused key stops "
+        "the checks until you enter a new one.",
+    ),
+    Capability(
         "google_calendar",
         "Google Calendar",
         "Communications",
@@ -436,6 +450,24 @@ def status_for(cap: Capability, rt, personal_store=None, calendar=None) -> dict:
         out = _from_health("email", "Connected; not checked yet.")
         out["account"] = comms.settings()["address"]
         return out
+    if cap.id == "ops_api":
+        ops = getattr(rt, "ops", None)
+        if ops is None or not rt.on("ops"):
+            return {
+                "status": DISCONNECTED,
+                "message": "The Operations module is off.",
+                "off": True,
+            }
+        if not ops.connected():
+            return {
+                "status": CONFIG_REQUIRED,
+                "message": "Enter the API address and key on the Operations page.",
+            }
+        out = _from_health("ops_api", "Connected; not checked yet.")
+        if ops.refused:
+            out = {"status": AUTH_REQUIRED, "message": ops.last_error}
+        out["account"] = ops.settings()["name"] or ops.settings()["base_url"]
+        return out
     if cap.id == "meta_ads":
         return {
             "status": CONFIG_REQUIRED,
@@ -514,6 +546,8 @@ def _probe(cap_id: str, rt, calendar=None):
     if cap_id in ("librelinkup", "nightscout"):
         # sync() records its own result; force a real call now.
         return cap_id, None if rt.health is None else (lambda: _health_probe(rt.health))
+    if cap_id == "ops_api" and getattr(rt, "ops", None) is not None:
+        return "ops_api", lambda: rt.ops.snapshot(force=True)
     if cap_id == "email" and getattr(rt, "comms", None) is not None:
         return "email", lambda: rt.comms.sync(force=True)
     if cap_id == "google_calendar" and calendar is not None:
