@@ -69,7 +69,7 @@ CATALOGUE: tuple[Capability, ...] = (
         writes="Prices, stock, discounts, fulfilment (each one waits for your yes)",
         auth="App from the store's Dev Dashboard (client ID and secret)",
         cost="Free",
-        notes="One store per business workspace.",
+        notes="Up to 5 stores per business workspace.",
     ),
     Capability(
         "coingecko",

@@ -100,7 +100,46 @@ Ask your diabetes team which target range to use; the default is 3.9 to 10.0 mmo
 
 Try: "What's my sugar?", "How was my time in range this week?", "How was training this week?", "Log 45 grams of carbs for lunch", "Log boxing, 60 minutes".
 
-## 7. Try it
+## 7. Email: customer and supplier mail (10 minutes)
+
+ALFRED **reads** your shop's mailbox, sorts it, tells you what's waiting and overdue, and writes replies from your real order data. **Nothing is sent unless you approve it.** He never marks, moves or deletes your mail.
+
+1. Make an **app password** for the mailbox (not your normal password):
+   - **Gmail:** turn on 2-Step Verification, then go to **myaccount.google.com/apppasswords**, name it "ALFRED", and copy the 16-letter password.
+   - **Outlook / Hotmail:** account.microsoft.com → Security → Advanced security options → **App passwords**.
+   - **iCloud or Zoho:** their account security page → **App-specific password**.
+2. In ALFRED, switch to your business workspace → **Settings → Modules → Email**: switch it on. The Email page opens.
+3. Pick your provider, enter the email address and the app password, click **Connect**. For another provider, choose **Other** and enter its IMAP and SMTP servers.
+4. Open **Email → Settings** and fill in:
+   - your **signature** and a few lines on your **brand voice** (how you talk to customers);
+   - your **policies**: shipping times, returns, refunds. Drafts only promise what's written here or in the order;
+   - your **suppliers'** email addresses, so their quotes land in **Supplier quotes**;
+   - for each category, the **automation level**: 1 sort only, 2 draft for my approval (default), 3 send routine delivery updates by itself (only for delivery questions with real tracking).
+
+Refunds, complaints, urgent and partnership emails **always** wait for your approval. Every draft is checked: if it mentions a number, date or tracking code that isn't in the order, it's highlighted and can't be sent until you fix it.
+
+To remove everything: **Email → Settings → Erase ALFRED's copy** (type ERASE). You can also delete the app password from your Google or Microsoft account at any time.
+
+## 8. More stores, real profit (5 minutes)
+
+- **Another store:** on the Store page, under **Stores in this workspace**, click **Add another store** and connect it the same way as in step 2. A switcher appears at the top of the Store page.
+- **Net profit:** add **Cost per item** to your products (step 2 tip). Profit is labelled **incomplete** while a cost is missing, and says which.
+- **Shopify fees and payouts:** add the `read_shopify_payments_payouts` scope to your Alfred app's version (step 2, point 5), release it, and click **Update** in Shopify admin.
+- **Ad spend:** enter what you spent per day and store under **Store → Ad spend** (Meta and TikTok connections come later).
+- **Compare stores:** with two or more stores, the Store page shows them side by side, week over week.
+
+## 9. Operations: your business's own system (when your developer is ready)
+
+If your business runs on its own software (orders, dispatch, stock, invoices), ALFRED can **read** it and tell you what needs attention. He can't change anything in it.
+
+1. Give your developer **`jarvis/OPS_API.md`** from this project. They add the read-only endpoints it describes to your system (about 1–2 days of work) and make you a **read-only API key**. Decide with them whether ALFRED may see customer details (`pii:read`) and costs and margins (`cost:read`).
+2. Your developer hands you the key **in person or through a password manager**, never by email or chat.
+3. In ALFRED, business workspace → **Settings → Modules → Operations**: switch it on. Enter a name, the API address (it must start with `https://`) and the key, click **Connect**.
+4. Under **Alert settings**, choose after how many days unpaid money is flagged, from what amount, how many hours an inquiry may wait, and by what time tomorrow's deliveries should be confirmed.
+
+Try: "What's on today?", "Which deliveries are tomorrow?", "Who owes us money?", "What stock is oversold?", "Any inquiries waiting?".
+
+## 10. Try it
 
 Say "Hey Alfred", then:
 
@@ -111,6 +150,7 @@ Say "Hey Alfred", then:
 - "I restocked [a product], set it to 40." Then approve it in **Approvals**, or say "approve it".
 - "Order 1042 shipped with YunExpress, tracking YT123." The customer gets Shopify's shipping email once you approve.
 - "What should I do today?" / "Give me my evening briefing." / "Remember that…"
+- "Any emails waiting?" / "Draft a reply to the latest delivery question." / "Compare my stores this week."
 
 Nothing in your shop changes until you approve it, either on the **Approvals** page or by saying "yes, approve it" straight after Alfred asks. On the Approvals page you can also **Change** the details first (for example a different price) or put it off **Later**. Approvals from every workspace show there, labelled.
 
@@ -120,7 +160,7 @@ The first "Hey Alfred" each day starts with your store briefing.
 
 ## Where your keys are kept
 
-On Windows, your keys (Anthropic, ElevenLabs, Shopify, Finnhub, LibreLinkUp) are kept in **Windows Credential Manager**, not in a plain file. You can see them in **Control Panel → Credential Manager → Windows Credentials**, listed as `ALFRED/...`. Each workspace has its own. **Settings → Workspaces** shows where each workspace's keys are kept.
+On Windows, your keys (Anthropic, ElevenLabs, Shopify, Finnhub, LibreLinkUp, email app passwords, the Operations key) are kept in **Windows Credential Manager**, not in a plain file. You can see them in **Control Panel → Credential Manager → Windows Credentials**, listed as `ALFRED/...`. Each workspace has its own. **Settings → Workspaces** shows where each workspace's keys are kept.
 
 ## If something's wrong
 
@@ -131,7 +171,6 @@ On Windows, your keys (Anthropic, ElevenLabs, Shopify, Finnhub, LibreLinkUp) are
 ## Coming later (needs you at your PC)
 
 - **WhatsApp alerts and supplier messages:** need a WhatsApp connection set up on your PC.
-- **Customer email replies:** need you to sign in to Gmail from Alfred.
-- **Ad spend (Meta, TikTok):** needs your ad-account access.
+- **Ad spend from Meta and TikTok directly:** needs their app review; enter it by hand until then.
 
 Then the next modules: product research, social media and blood sugar.

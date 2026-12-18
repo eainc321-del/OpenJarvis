@@ -289,7 +289,8 @@ def classify(
             "urgent": urgent,
             "reasons": ["You filed this sender's mail here before"],
         }
-    if sender and (sender in suppliers or "@" + _domain(sender) in suppliers):
+    dom = _domain(sender) if sender else ""
+    if sender and (sender in suppliers or dom in suppliers or "@" + dom in suppliers):
         return {
             "category": "supplier",
             "urgent": urgent,
@@ -323,7 +324,8 @@ def classify(
 # -- language -------------------------------------------------------------------
 
 _STOP = {
-    "en": "the and you your is are was my have not this that with for order please",
+    "en": "the and you your is are was my have not this that with for order please "
+    "a i it no when will where what thanks hi can of to",
     "es": "el la los las que de mi por para con pedido gracias hola usted no",
     "fr": "le la les des que de mon ma pour avec commande merci bonjour vous pas",
     "de": "der die das und ich mein meine nicht mit für bestellung danke hallo sie",
@@ -340,7 +342,11 @@ LANGUAGES = {
     "pt": "Portuguese",
     "nl": "Dutch",
 }
-_STOPSETS = {k: set(v.split()) for k, v in _STOP.items()}
+_EN = set(_STOP["en"].split())
+# Words that are English too ("a", "no") don't count for another language.
+_STOPSETS = {
+    k: set(v.split()) - (_EN if k != "en" else set()) for k, v in _STOP.items()
+}
 
 
 def language(text: str) -> str:
@@ -348,7 +354,8 @@ def language(text: str) -> str:
     words = re.findall(r"[a-zà-ÿß]+", (text or "").lower())[:400]
     if not words:
         return "en"
-    scores = {k: sum(w in s for w in words) for k, s in _STOPSETS.items()}
+    distinct = set(words)
+    scores = {k: len(distinct & s) for k, s in _STOPSETS.items()}
     best = max(scores, key=lambda k: scores[k])
     return best if scores[best] >= 2 and scores[best] > scores["en"] else "en"
 
@@ -411,6 +418,22 @@ _SHIP = re.compile(
     r"[^\n\d$€£¥]{0,25}?" + _CUR + r"\s?" + _NUM,
     _I,
 )
+_PER_UNIT = re.compile(r"\s?(?:/|per|each|a)\s?(?:pc|pcs|piece|unit|set|pair)\b", _I)
+_QUOTE_WORDS = set(
+    "quote quotes quotation price prices pricing rfq inquiry enquiry offer for the "
+    "our your of new request best".split()
+)
+
+
+def quote_product(subject: str) -> str:
+    """The product a quote is about, from its subject ("Re: projector price")."""
+    words = re.findall(r"[a-z0-9][a-z0-9+\-]*", (subject or "").lower())
+    while words and words[0] in ("re", "fw", "fwd", "aw", "wg", "sv"):
+        words = words[1:]
+    kept = [w for w in words if w not in _QUOTE_WORDS]
+    return " ".join(kept or words)
+
+
 _CURRENCY = {
     "$": "USD",
     "US$": "USD",
@@ -451,4 +474,6 @@ def supplier_quote(text: str) -> dict:
     m = _SHIP.search(body)
     if m:
         out["shipping"] = _money(m.group(1), m.group(2))
+        if _PER_UNIT.match(body, m.end()):
+            out["shipping"]["per_unit"] = True
     return out if ("unit_price" in out or "moq" in out) else {}

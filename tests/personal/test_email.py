@@ -183,6 +183,8 @@ def test_language_orders_and_quoted_text():
     assert cl.language("Hola, ¿dónde está mi pedido? Gracias por todo") == "es"
     assert cl.language("Bonjour, je n'ai pas reçu ma commande, merci") == "fr"
     assert cl.language("Where is my order please") == "en"
+    # "a" is English too: three of them don't make an email Portuguese.
+    assert cl.language("I ordered a lamp and a cable a while ago. Order #1002") == "en"
     assert cl.order_numbers("Order #1042 and pedido 1043, not 12") == ["1042", "1043"]
     text = "Thanks!\n\nOn Mon, Dec 15, 2026 at 9:00 Shop wrote:\n> old stuff"
     assert cl.strip_quoted(text) == "Thanks!"
@@ -198,6 +200,10 @@ def test_supplier_quote_extraction():
     assert q["lead_time"] == "7-10 days"
     assert q["shipping"] == {"amount": 85.0, "currency": "USD"}
     assert cl.supplier_quote("Hello, how are you?") == {}
+    per_unit = cl.supplier_quote("USD 7.25/pc, MOQ 200, shipping USD 0.90/pc.")
+    assert per_unit["shipping"] == {"amount": 0.9, "currency": "USD", "per_unit": True}
+    assert cl.quote_product("Re: projector price") == "projector"
+    assert cl.quote_product("Quote: Galaxy Star Projector") == "galaxy star projector"
 
 
 # -- the draft check --
@@ -491,7 +497,7 @@ def mgr(tmp_path, clock, world):
             modules,
             keys,
             modules.path.parent,
-            stores=lambda: [FakeShop(world["orders"])],
+            stores=lambda: [FakeShop(o) for o in world.get("shops", [world["orders"]])],
             approvals=approvals,
             clock=lambda: clock["t"],
             mailbox_factory=lambda acct: FakeMailbox(world, acct),
@@ -667,6 +673,17 @@ def test_reply_flow_matches_orders_checks_and_waits_for_approval(api, world, mgr
     assert "YT2412345678901" not in done["details"]
 
 
+def test_same_order_number_in_two_stores_keeps_the_customers_one(api, world):
+    other = order("1042", "", number="YT9999999999999")
+    other["customer"] = None
+    world["shops"] = [[other], [order("1042", "sam@example.com")]]
+    world["inbox"] = [where_is_it()]
+    connect(api, world)
+    (t,) = inbox(api)["items"]
+    orders = api.get(f"{P}/email/threads/{t['id']}/orders").json()["orders"]
+    assert [o["tracking"][0]["number"] for o in orders] == ["YT2412345678901"]
+
+
 def test_an_invented_promise_cannot_be_put_up_for_approval(api, world):
     world["inbox"] = [where_is_it()]
     world["extra"] = "\nIt will arrive tomorrow."
@@ -803,13 +820,41 @@ def test_supplier_quotes_table(api, world):
     connect(api, world)
     groups = api.get(f"{P}/email/quotes").json()["groups"]
     (g,) = groups
-    assert g["product"] == "quotation led strip"
+    assert g["product"] == "led strip"
     a, b = g["quotes"]  # cheapest landed cost first (price + shipping / MOQ)
     assert (a["supplier"], a["landed"], a["best"]) == ("Factory B", 2.2, True)
     assert (b["supplier"], b["landed"], b["best"]) == ("Factory A", 2.3, False)
     assert (b["moq"], b["lead_time"]) == (500, "7-10 days")
     fix = api.patch(f"{P}/email/quotes/{b['id']}", json={"shipping": 50}).json()
     assert fix["edited"] and fix["shipping"]["amount"] == 50.0
+
+
+def test_quotes_for_one_product_are_compared_together(api, world):
+    world["inbox"] = [
+        mail(
+            "lily@lights.example",
+            "Quote: Galaxy Star Projector",
+            "USD 6.80 per unit, MOQ 500 pcs, shipping USD 1.10 per unit.",
+            5,
+            name="Lily",
+        ),
+        mail(
+            "anna@supply.example",
+            "Re: projector price",
+            "Galaxy Star Projector USD 7.25/pc, MOQ 200, shipping USD 0.90/pc.",
+            4,
+            name="Anna",
+        ),
+    ]
+    connect(api, world)
+    api.put(f"{P}/email/settings", json={"suppliers": ["supply.example"]})
+    api.post(f"{P}/email/sync", json={})
+    (g,) = api.get(f"{P}/email/quotes").json()["groups"]
+    assert g["product"] == "galaxy star projector"
+    assert [(q["supplier"], q["landed"]) for q in g["quotes"]] == [
+        ("Lily", 7.9),
+        ("Anna", 8.15),
+    ]
 
 
 def test_tools_and_integration_light(api, world, mgr, agent):

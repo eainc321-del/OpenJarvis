@@ -32,6 +32,8 @@ OpenJarvis into a multi-user, multi-workspace AI operating system.
 | [0013](adr/0013-workspaces-notifications-integrations.md) | Workspaces in one install, notifications, integrations and safer keys | Accepted |
 | [0014](adr/0014-executive-memory-routing.md) | Executive layer (plan, goals, briefings, recommendations), memory, model routing and budgets, read-only calendar | Accepted |
 | [0015](adr/0015-health-data-and-safety.md) | Personal health: read-only glucose (LibreLinkUp, Nightscout, LibreView CSV), encrypted at rest, local model by default, no dose advice | Accepted |
+| [0016](adr/0016-email-and-multi-store.md) | Email through an app password (read-only, encrypted, untrusted, draft check, automation levels) and several stores with net profit | Accepted |
+| [0017](adr/0017-operations-api.md) | Operations: a read-only API into a business's own system (`OPS_API.md`) | Accepted |
 
 **Status meanings:**
 - *Proposed:* the recommended direction, not yet approved.

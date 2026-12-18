@@ -89,3 +89,6 @@ Keep this list current. It is the checklist for every upstream merge.
 | `frontend/src/App.tsx` | Route `/my-health` (not `/health`, which is the server's status endpoint) | C |
 | `pyproject.toml`, `uv.lock` | `alfred` extra adds `cryptography` (health data encrypted at rest) | C |
 | `tests/personal/test_integrations.py`, `tests/personal/test_store_module.py` | LibreLinkUp is no longer "planned"; the coming-soon module example is now `research` | C |
+| `frontend/src/App.tsx` | Routes `/email`, `/ops` | D |
+| `tests/personal/test_integrations.py` | Gmail is no longer "planned" (the Email module, `email`); the planned example is now `market_candles` | D |
+| `tests/personal/test_store_module.py` | Store insight tools join the expected tool set | D |

@@ -335,7 +335,7 @@ function QuotesTab() {
   return (
     <div className="mt-5 grid gap-5">
       {groups.map((g) => (
-        <Panel key={g.product} title={<span className="capitalize">{g.product}</span>} aside={<span className="text-[12px]" style={{ color: 'var(--color-text-tertiary)' }}>Landed = unit price + shipping ÷ MOQ</span>}>
+        <Panel key={g.product} title={<span className="capitalize">{g.product}</span>} aside={<span className="text-[12px]" style={{ color: 'var(--color-text-tertiary)' }}>Landed = unit price + shipping per unit (an order's shipping ÷ MOQ)</span>}>
           <div className="overflow-x-auto">
             <table className="w-full text-[14px]">
               <thead>

@@ -51,7 +51,7 @@ Hard lines that hold in every phase:
 
 ## 2. Where we are today
 
-Status after Phase C (branch `claude/tender-davinci-3kbs1l`, ADRs 0013, 0014 and 0015). Three labels are used throughout:
+Status after Phase D (branch `claude/tender-davinci-3kbs1l`, ADRs 0013 to 0017). Three labels are used throughout:
 - **Built:** works end to end and is tested.
 - **Demo:** visual or sample behaviour, not connected to real data.
 - **Planned:** not started.
@@ -71,10 +71,13 @@ Status after Phase C (branch `claude/tender-davinci-3kbs1l`, ADRs 0013, 0014 and
 | "Hey Alfred" wake word (Windows) | Built | ADR 0010. One-click installer. |
 | Claude as the default brain | Built | Used when an Anthropic key is set; local model otherwise. |
 | Modules switchboard, approvals inbox, alerts, daily briefing pop-up | Built | ADR 0011. |
-| E-commerce: one Shopify store | Built | Sales, orders to ship, returns, stock, margins; price, stock, discount and fulfilment changes through approvals; approve by voice. |
+| E-commerce: Shopify stores | Built | Sales, orders to ship, returns, stock, margins; price, stock, discount and fulfilment changes through approvals; approve by voice. |
 | Markets: watchlist, research, alerts | Built | ADR 0012. Crypto (CoinGecko, no key), stocks (Finnhub free key). Research only. |
 | Glucose, fitness log | Built, needs setup | Phase C, ADR 0015. Read-only: LibreLinkUp follower login, optional Nightscout, LibreView CSV import. Time in range, GMI, CV, patterns, training correlation, logs, reports, backup alerts. Encrypted at rest; health questions use a local model by default; no dose advice. |
-| Email, WhatsApp, content research | Planned | Phases D–F. |
+| Email: sort, waiting/overdue, summaries, order-matched drafts, draft check, automation levels, supplier quotes | Built, needs setup | Phase D, ADR 0016. App password (IMAP/SMTP), read-only, encrypted at rest; sending only through approvals (level 3 only for checked delivery updates). |
+| Several stores, net profit, comparison, payouts, opportunities | Built, needs setup | Phase D, ADR 0016. Ad spend entered by hand; "incomplete" when a cost is missing. Meta/TikTok ad APIs planned. |
+| Operations: read-only API into a business's own system | Built, needs the business's developer | ADR 0017, `jarvis/OPS_API.md`. Today, deliveries, money owed, inquiries, stock, alerts. Nothing shown until connected. |
+| WhatsApp, content research | Planned | Phases E–F. |
 | Goals by horizon, "what should I do today?" plan with reasons and sources | Built | Phase B, ADR 0014. Ranked by fixed rules; changes explained. |
 | Morning, evening and weekly briefings | Built | Phase B. Written and spoken, a section per department with its source. |
 | Recommendations in the full format | Built | Phase B. Facts and assumptions kept apart. |
@@ -86,7 +89,7 @@ Status after Phase C (branch `claude/tender-davinci-3kbs1l`, ADRs 0013, 0014 and
 | Multi-user workspaces on one server | Planned | Phase H (see section 5). Workspaces inside one install are built (Phase A). |
 | Windows installer and shareable zip | Built | `scripts/windows/`, `jarvis/HOME_SETUP.md`. |
 
-Test baseline: 850 Python tests in the personal, server and analytics suites, 186 frontend tests, plus the upstream suite (10,239 at Phase 0, see `jarvis/BASELINE.md`).
+Test baseline: 917 Python tests in the personal, server and analytics suites, 190 frontend tests, plus the upstream suite (10,239 at Phase 0, see `jarvis/BASELINE.md`).
 
 ---
 

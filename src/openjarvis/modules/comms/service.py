@@ -663,6 +663,7 @@ class CommsService:
         sender = (t["counterpart"] or "").lower()
         found: list[dict] = []
         notes: list[str] = []
+        sure: list[tuple[str, bool, int]] = []  # (number, email matched, index)
         stores = self.stores()
         if not stores:
             return {"orders": [], "notes": ["No store is connected in this workspace."]}
@@ -688,6 +689,7 @@ class CommsService:
                             continue
                         seen.add(o["id"])
                         found.append(_order(o, svc, shop, "number"))
+                        sure.append((number, bool(owner), len(found) - 1))
                 if sender:
                     for o in client.order_details(f"email:{sender}", limit=5):
                         if o["id"] not in seen:
@@ -695,6 +697,11 @@ class CommsService:
                             found.append(_order(o, svc, shop, "email"))
             except Exception as exc:  # noqa: BLE001 - the shop is unreachable
                 notes.append(f"Couldn't reach {shop or 'the store'}: {exc}")
+        # The same order number in two stores: when one of them is this
+        # customer's (same email), the other isn't theirs.
+        confirmed = {n for n, ok, _ in sure if ok}
+        drop = {i for n, ok, i in sure if not ok and n in confirmed}
+        found = [o for i, o in enumerate(found) if i not in drop]
         if not found and not notes:
             notes.append("No orders found for this email address.")
         return {"orders": found[:6], "notes": notes}
@@ -967,7 +974,7 @@ class CommsService:
                         "thread_id": t["id"],
                         "supplier": m.get("from_name") or m.get("from"),
                         "email": m.get("from"),
-                        "product": _norm_subject(m.get("subject", ""))
+                        "product": cl.quote_product(m.get("subject", ""))
                         or "(no subject)",
                         "ts": m.get("ts", 0),
                         **q,
@@ -985,14 +992,23 @@ class CommsService:
             price = (q.get("unit_price") or {}).get("amount")
             ship = (q.get("shipping") or {}).get("amount")
             moq = q.get("moq")
-            q["landed"] = (
-                round(price + (ship / moq if ship and moq else 0), 2)
-                if price is not None
-                else None
+            if (q.get("shipping") or {}).get("per_unit"):
+                extra = ship or 0
+            else:
+                extra = ship / moq if ship and moq else 0
+            q["landed"] = round(price + extra, 2) if price is not None else None
+        # "projector" and "galaxy star projector" are the same product: a name
+        # whose words are all in a longer name joins that group.
+        names = sorted({q["product"] for q in rows}, key=lambda n: (-len(n.split()), n))
+        home: dict[str, str] = {}
+        for n in names:
+            words = set(n.split())
+            home[n] = next(
+                (g for g in home.values() if g != n and words <= set(g.split())), n
             )
         groups: dict[str, list] = {}
         for q in rows:
-            groups.setdefault(q["product"], []).append(q)
+            groups.setdefault(home[q["product"]], []).append(q)
         out = []
         for product, items in groups.items():
             items.sort(key=lambda q: (q["landed"] is None, q["landed"] or 0))
@@ -1012,6 +1028,7 @@ class CommsService:
                 continue
             if k in ("unit_price", "shipping"):
                 q[k] = {
+                    **(q.get(k) or {}),
                     "amount": float(v),
                     "currency": (q.get(k) or {}).get("currency", "USD"),
                 }
