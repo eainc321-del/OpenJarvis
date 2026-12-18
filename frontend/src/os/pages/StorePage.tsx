@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { AlertTriangle, ExternalLink, Mic, PackageCheck, RefreshCw, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { modulesApi, type Overview, type Period, type Product, type StoreStatus } from '../modules/api';
+import { modulesApi, type Overview, type Period, type Product, type StoreEntry, type StoreStatus } from '../modules/api';
+import { StoreInsights } from '../modules/StoreInsights';
 import { StoreSetup } from '../modules/StoreSetup';
 import { useModules } from '../modules/state';
 import { useProfile } from '../personal/profile';
@@ -50,7 +51,14 @@ export function StorePage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [briefAt, setBriefAt] = useState<string | null>(null);
-  const money = useMoney(status?.currency || 'USD');
+  const [stores, setStores] = useState<StoreEntry[]>([]);
+  const [store, setStore] = useState('');
+  const current = stores.find((x) => x.key === store);
+  const money = useMoney(current?.currency || status?.currency || 'USD');
+  const loadStores = useCallback(() => modulesApi.stores().then((r) => {
+    setStores(r.stores);
+    setStore((k) => (r.stores.some((x) => x.key === k) ? k : ''));
+  }).catch(() => setStores([])), []);
 
   useEffect(() => {
     modulesApi.storeStatus().then(setStatus).catch((e) => setError(errorText(e)));
@@ -66,12 +74,12 @@ export function StorePage() {
     }
   };
 
-  const load = useCallback(async (p: Period, fresh = false) => {
+  const load = useCallback(async (p: Period, fresh = false, key = '') => {
     setLoading(true);
     setError('');
     try {
       if (fresh) await modulesApi.refresh();
-      const [o, pr] = await Promise.all([modulesApi.overview(p), modulesApi.products()]);
+      const [o, pr] = await Promise.all([modulesApi.overview(p, key), modulesApi.products('', key)]);
       setData(o);
       setProducts(pr.products);
     } catch (e) {
@@ -82,8 +90,12 @@ export function StorePage() {
   }, []);
 
   useEffect(() => {
-    if (status?.connected) void load(period);
-  }, [status?.connected, period, load]);
+    if (status?.connected) void load(period, false, store);
+  }, [status?.connected, period, store, load]);
+
+  useEffect(() => {
+    if (status?.connected) void loadStores();
+  }, [status?.connected, loadStores]);
 
   const connected = (s: StoreStatus) => {
     setStatus(s);
@@ -139,19 +151,24 @@ export function StorePage() {
     <Page
       wide
       label="Business"
-      title={status.shop_name || 'Store'}
+      title={current?.shop_name || status.shop_name || 'Store'}
       intro={
         <span className="inline-flex items-center gap-2 flex-wrap">
-          <span className="jos-mono text-[13px]">{status.shop}</span>
-          <a className="inline-flex items-center gap-1 text-[13px]" style={{ color: 'var(--color-accent)' }} href={`https://${status.shop}/admin`} target="_blank" rel="noreferrer">
+          <span className="jos-mono text-[13px]">{current?.shop || status.shop}</span>
+          <a className="inline-flex items-center gap-1 text-[13px]" style={{ color: 'var(--color-accent)' }} href={`https://${current?.shop || status.shop}/admin`} target="_blank" rel="noreferrer">
             Shopify admin <ExternalLink size={12} />
           </a>
         </span>
       }
       actions={
         <>
+          {stores.length > 1 && (
+            <select className="jos-input h-9" aria-label="Store" value={store} onChange={(e) => setStore(e.target.value)}>
+              {stores.map((x) => <option key={x.key} value={x.key}>{x.shop_name || x.shop}</option>)}
+            </select>
+          )}
           <Segmented<Period> value={period} options={PERIODS} onChange={setPeriod} />
-          <button type="button" className="jos-btn" aria-label="Refresh" title="Refresh" onClick={() => void load(period, true)} disabled={loading}>
+          <button type="button" className="jos-btn" aria-label="Refresh" title="Refresh" onClick={() => void load(period, true, store)} disabled={loading}>
             <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
           </button>
         </>
@@ -275,6 +292,8 @@ export function StorePage() {
           </div>
         )}
       </Panel>
+
+      <StoreInsights store={store} stores={stores} onStoresChanged={() => void loadStores()} />
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <Panel title={<span className="inline-flex items-center gap-2"><Mic size={16} style={{ color: 'var(--color-accent)' }} /> Ask Alfred</span>}>

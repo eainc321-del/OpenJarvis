@@ -2,6 +2,7 @@ import {
   Activity,
   Bell,
   Briefcase,
+  Container,
   Cable,
   Blocks,
   Bot,
@@ -12,6 +13,7 @@ import {
   Database,
   Gauge,
   LayoutGrid,
+  Mail,
   ListChecks,
   MessageSquare,
   Rocket,
@@ -52,13 +54,17 @@ export const NAV: NavSection[] = [
   {
     title: 'Inbox',
     items: [
+      { path: '/email', label: 'Email', icon: Mail, module: 'email' },
       { path: '/approvals', label: 'Approvals', icon: CheckCheck, badge: 'approvals' },
       { path: '/notifications', label: 'Notifications', icon: Bell, badge: 'notifications' },
     ],
   },
   {
     title: 'Business',
-    items: [{ path: '/store', label: 'Store', icon: ShoppingBag, module: 'store' }],
+    items: [
+      { path: '/ops', label: 'Operations', icon: Container, module: 'ops' },
+      { path: '/store', label: 'Store', icon: ShoppingBag, module: 'store' },
+    ],
   },
   {
     title: 'Personal',

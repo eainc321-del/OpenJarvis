@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Bell, BellRing, Blocks, CandlestickChart, Droplet, Megaphone, Search, ShoppingBag, type LucideIcon } from 'lucide-react';
+import { Bell, BellRing, Blocks, CandlestickChart, Container, Droplet, Mail, Megaphone, Search, ShoppingBag, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { modulesApi } from '../modules/api';
 import { useModules } from '../modules/state';
@@ -14,6 +14,8 @@ const ICONS: Record<string, LucideIcon> = {
   social: Megaphone,
   markets: CandlestickChart,
   health: Droplet,
+  ops: Container,
+  email: Mail,
 };
 
 export function ModulesPage() {
@@ -38,6 +40,8 @@ export function ModulesPage() {
       const m = r.modules.find((x) => x.id === id);
       if (enabled && id === 'store' && !m?.connected) navigate('/store');
       if (enabled && id === 'markets') navigate('/markets');
+      if (enabled && id === 'ops') navigate('/ops');
+      if (enabled && id === 'email') navigate('/email');
     } catch (e) {
       toast.error(errorText(e));
     } finally {

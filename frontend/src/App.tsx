@@ -7,6 +7,8 @@ import { ChatHomePage } from './os/pages/ChatHomePage';
 import { AssistantSettingsPage } from './os/pages/AssistantSettingsPage';
 import { ModulesPage } from './os/pages/ModulesPage';
 import { StorePage } from './os/pages/StorePage';
+import { OpsPage } from './os/pages/OpsPage';
+import { EmailPage } from './os/pages/EmailPage';
 import { MarketsPage } from './os/pages/MarketsPage';
 import { HealthPage } from './os/pages/HealthPage';
 import { ApprovalsPage } from './os/pages/ApprovalsPage';
@@ -214,6 +216,8 @@ export default function App() {
           <Route path="assistant" element={<AssistantSettingsPage />} />
           <Route path="modules" element={<ModulesPage />} />
           <Route path="store" element={<StorePage />} />
+          <Route path="ops" element={<OpsPage />} />
+          <Route path="email" element={<EmailPage />} />
           <Route path="markets" element={<MarketsPage />} />
           <Route path="my-health" element={<HealthPage />} />
           <Route path="approvals" element={<ApprovalsPage />} />

@@ -235,6 +235,71 @@ export interface ConnectDetails {
   access_token?: string;
 }
 
+export interface StoreEntry {
+  key: string;
+  shop: string;
+  shop_name: string;
+  currency: string;
+  connected: boolean;
+}
+
+export interface Profit {
+  store: string;
+  key: string;
+  period: string;
+  from: string;
+  to: string;
+  orders: number;
+  item_sales: number;
+  refunds: number;
+  cost_of_items: number;
+  fees: number;
+  ad_spend: number;
+  net_profit: number;
+  margin_pct: number | null;
+  incomplete: string[];
+  currency: string;
+}
+
+export interface CompareRow extends Partial<Profit> {
+  store: string;
+  key: string;
+  error?: string;
+  previous?: Profit;
+  sales_change_pct?: number | null;
+  orders_change_pct?: number | null;
+  net_change_pct?: number | null;
+}
+
+export interface Comparison {
+  period: string;
+  stores: CompareRow[];
+  total: { item_sales: number; refunds: number; cost_of_items: number; fees: number; ad_spend: number; net_profit: number; orders: number; incomplete: boolean } | null;
+  mixed_currencies: boolean;
+}
+
+export interface Opportunities {
+  store: string;
+  rising: { product: string; last_14_days: number; previous_14_days: number; why: string }[];
+  falling: { product: string; last_14_days: number; previous_14_days: number; why: string }[];
+  low_margin: { product: string; margin_pct: number; why: string }[];
+  bundles: { products: [string, string]; orders_together: number; why: string }[];
+  multipacks: { product: string; average_quantity: number; why: string }[];
+  based_on: string;
+}
+
+export interface AdEntry {
+  id: string;
+  store: string;
+  store_name?: string;
+  platform: string;
+  start: string;
+  end: string;
+  amount: number;
+}
+
+const q = (store: string) => (store ? `&store=${encodeURIComponent(store)}` : '');
+
 export const modulesApi = {
   list: () => call<{ modules: ModuleEntry[] }>('/modules'),
   toggle: (id: string, enabled: boolean) => call<{ modules: ModuleEntry[] }>(`/modules/${id}`, 'PUT', { enabled }),
@@ -242,8 +307,18 @@ export const modulesApi = {
   connect: (d: ConnectDetails) => call<StoreStatus>('/store/connect', 'POST', d),
   disconnect: () => call<StoreStatus>('/store/disconnect', 'POST'),
   storeSettings: (low_stock_threshold: number) => call<StoreStatus>('/store/settings', 'PUT', { low_stock_threshold }),
-  overview: (period: Period) => call<Overview>(`/store/overview?period=${period}`),
-  products: (search = '') => call<{ products: Product[] }>(`/store/products?search=${encodeURIComponent(search)}`),
+  overview: (period: Period, store = '') => call<Overview>(`/store/overview?period=${period}${q(store)}`),
+  products: (search = '', store = '') => call<{ products: Product[] }>(`/store/products?search=${encodeURIComponent(search)}${q(store)}`),
+  stores: () => call<{ stores: StoreEntry[]; max: number }>('/store/stores'),
+  addStore: (d: ConnectDetails) => call<{ stores: StoreEntry[] }>('/store/stores', 'POST', d),
+  removeStore: (key: string) => call<{ stores: StoreEntry[] }>(`/store/stores/${encodeURIComponent(key)}`, 'DELETE'),
+  profit: (period: 'week' | 'month', store = '') => call<Profit>(`/store/profit?period=${period}${q(store)}`),
+  compare: (period: 'week' | 'month') => call<Comparison>(`/store/compare?period=${period}`),
+  opportunities: (store = '') => call<Opportunities>(`/store/opportunities${store ? `?store=${encodeURIComponent(store)}` : ''}`),
+  payouts: (store = '') => call<{ available: boolean; message?: string; payouts?: { date: string; status: string; amount: number; currency: string }[] }>(`/store/payouts${store ? `?store=${encodeURIComponent(store)}` : ''}`),
+  adSpend: () => call<{ entries: AdEntry[]; platforms: string[] }>('/store/ad-spend'),
+  addAdSpend: (e: Omit<AdEntry, 'id' | 'store_name'>) => call<{ entries: AdEntry[] }>('/store/ad-spend', 'POST', e),
+  deleteAdSpend: (id: string) => call<{ entries: AdEntry[] }>(`/store/ad-spend/${encodeURIComponent(id)}`, 'DELETE'),
   refresh: () => call<{ ok: boolean }>('/store/refresh', 'POST'),
   approvals: () => call<{ items: Approval[]; pending: number }>('/approvals'),
   approve: (id: string) => call<Approval>(`/approvals/${id}/approve`, 'POST'),
