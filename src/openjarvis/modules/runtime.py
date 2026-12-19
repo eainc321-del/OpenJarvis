@@ -10,6 +10,7 @@ is off, he doesn't. Only the active workspace's tools are given to Alfred.
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any, Optional
 
 from openjarvis.modules.approval_tools import (
@@ -371,44 +372,39 @@ class ModuleRuntime:
 
     # -- alerts and briefing ---------------------------------------------------
 
+    # Which service answers each module's alerts, in the order they're gathered.
+    ALERT_MODULES = (
+        ("store", "store_active", "store"),
+        ("email", "email_active", "comms"),
+        ("ops", "ops_active", "ops"),
+        ("whatsapp", "whatsapp_active", "whatsapp"),
+        ("content", "content_active", "content"),
+        ("markets", "markets_active", "markets"),
+        ("health", "health_active", "health"),
+    )
+
+    def active_alert_modules(self) -> list[str]:
+        return [m for m, on, _ in self.ALERT_MODULES if getattr(self, on)()]
+
+    def module_alerts(self, module: str) -> list[dict]:
+        """One module's alerts; [] when it's off or its source is down."""
+        for m, on, attr in self.ALERT_MODULES:
+            if m != module:
+                continue
+            if not getattr(self, on)():
+                return []
+            try:
+                return list(getattr(self, attr).alerts())
+            except Exception as exc:  # noqa: BLE001 - source down: shown on Integrations
+                logger.info("%s alerts unavailable: %s", m, exc)
+                return []
+        raise KeyError(module)
+
     def alerts(self) -> list[dict]:
         """What needs the owner's attention now (de-duplicated upstream)."""
         out: list[dict] = []
-        if self.store_active():
-            try:
-                out.extend(self.store.alerts())
-            except Exception as exc:  # noqa: BLE001 - shop unreachable
-                logger.info("Store alerts unavailable: %s", exc)
-        if self.email_active():
-            try:
-                out.extend(self.comms.alerts())
-            except Exception as exc:  # noqa: BLE001 - mailbox unreachable
-                logger.info("Email alerts unavailable: %s", exc)
-        if self.ops_active():
-            try:
-                out.extend(self.ops.alerts())
-            except Exception as exc:  # noqa: BLE001 - business system down
-                logger.info("Operations alerts unavailable: %s", exc)
-        if self.whatsapp_active():
-            try:
-                out.extend(self.whatsapp.alerts())
-            except Exception as exc:  # noqa: BLE001 - a damaged chat file
-                logger.info("WhatsApp alerts unavailable: %s", exc)
-        if self.content_active():
-            try:
-                out.extend(self.content.alerts())
-            except Exception as exc:  # noqa: BLE001
-                logger.info("Content alerts unavailable: %s", exc)
-        if self.markets_active():
-            try:
-                out.extend(self.markets.alerts())
-            except Exception as exc:  # noqa: BLE001 - data source down
-                logger.info("Market alerts unavailable: %s", exc)
-        if self.health_active():
-            try:
-                out.extend(self.health.alerts())
-            except Exception as exc:  # noqa: BLE001 - sensor feed down
-                logger.info("Health alerts unavailable: %s", exc)
+        for m, _, _ in self.ALERT_MODULES:
+            out.extend(self.module_alerts(m))
         return out
 
     def briefing(self) -> str:
@@ -479,5 +475,13 @@ def get_runtime(app) -> ModuleRuntime:
 
 
 def start_modules(app) -> None:
-    """At server start: hand Alfred the tools of the active workspace."""
-    get_manager(app).sync_agent(getattr(app.state, "agent", None))
+    """At server start: hand Alfred the tools of the active workspace, and
+    start the background checks (not under tests, or with
+    OPENJARVIS_MONITOR=off)."""
+    mgr = get_manager(app)
+    mgr.sync_agent(getattr(app.state, "agent", None))
+    if os.environ.get("OPENJARVIS_MONITOR", "").lower() in ("off", "0", "false"):
+        return
+    if "PYTEST_CURRENT_TEST" in os.environ:
+        return
+    mgr.monitor.start()

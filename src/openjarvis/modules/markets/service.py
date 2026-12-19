@@ -7,6 +7,7 @@ key lives in the private secrets file.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import threading
 import time
@@ -14,6 +15,7 @@ import uuid
 from datetime import date, datetime
 from typing import Callable, Optional
 
+from openjarvis.modules.markets import news as nw
 from openjarvis.modules.markets.deep import DeepMixin
 from openjarvis.modules.markets.sources import (
     CoinGecko,
@@ -28,6 +30,7 @@ CACHE_SECONDS = 60
 SEARCH_SECONDS = 24 * 3600
 MAX_WATCHLIST = 40
 DEFAULT_MOVE_ALERT = 5.0  # % in a day worth a pop-up
+NEWS_ALERT_LEVELS = ("confirmed", "reported", "off")
 
 DISCLAIMER = "Research only, not financial advice."
 
@@ -98,6 +101,60 @@ class MarketsService(DeepMixin):
         pct = max(0.0, min(50.0, float(pct)))
         self.modules.update("markets", move_alert=pct)
         return pct
+
+    def news_alert(self) -> str:
+        """Which watchlist headlines pop up: confirmed, reported (and up) or off."""
+        v = self._cfg().get("news_alert", "confirmed")
+        return v if v in NEWS_ALERT_LEVELS else "confirmed"
+
+    def set_news_alert(self, level: str) -> str:
+        if level not in NEWS_ALERT_LEVELS:
+            raise ValueError("Choose confirmed, reported or off.")
+        self.modules.update("markets", news_alert=level)
+        return level
+
+    def _news_alerts(self) -> list[dict]:
+        """New headlines about watchlist companies, labelled (stocks only)."""
+        level = self.news_alert()
+        if level == "off" or not self.has_stock_key():
+            return []
+        wanted = {"confirmed"} if level == "confirmed" else {"confirmed", "reported"}
+        today = self.clock().date()
+        since = self.clock().timestamp() - 86400
+        out = []
+        for w in self.watchlist():
+            if w.get("kind") != "stock":
+                continue
+            sym = w["symbol"]
+            try:
+                news = self._cached(
+                    f"newsalert:{sym}:{today}",
+                    lambda sym=sym: self.stocks().news(sym, today, days=1),
+                )
+            except MarketDataError:
+                continue
+            for n in news:
+                if int(n.get("datetime") or 0) < since:
+                    continue
+                lab = nw.label(
+                    n.get("headline", ""), n.get("source", ""), n.get("url", "")
+                )
+                if lab["label"] not in wanted:
+                    continue
+                key = n.get("id") or hashlib.sha1(
+                    (n.get("url") or n.get("headline") or "").encode()
+                ).hexdigest()[:12]
+                out.append(
+                    {
+                        "id": f"markets:news:{sym}:{key}",
+                        "title": f"{w.get('name') or sym}: "
+                        f"{nw.LABELS[lab['label']]} news",
+                        "body": f"{n.get('headline', '')[:160]} ({lab['why']})",
+                        "link": "/markets",
+                        "category": "markets.news",
+                    }
+                )
+        return out
 
     def has_stock_key(self) -> bool:
         return bool(self.secrets.get_secret(SECRET_FINNHUB))
@@ -521,6 +578,7 @@ class MarketsService(DeepMixin):
     def alerts(self) -> list[dict]:
         if not self.watchlist():
             return []
+        news = self._news_alerts()
         rows = {(q["symbol"], q["kind"]): q for q in self.quotes()}
         day = self.clock().date().isoformat()
         out = []
@@ -556,7 +614,7 @@ class MarketsService(DeepMixin):
                             "link": "/markets",
                         }
                     )
-        return out
+        return out + news
 
     def briefing(self) -> str:
         rows = [q for q in self.quotes() if q["change_day"] is not None]

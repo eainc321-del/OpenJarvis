@@ -99,8 +99,10 @@ class WorkspaceManager:
         runtime_factory: Optional[Callable[..., Any]] = None,
         clock: Callable[[], datetime] = datetime.now,
         use_system_keyring: bool = True,
+        secret_backend: Any = None,  # the cloud worker's encrypted key file
     ) -> None:
         self.home = Path(home)
+        self.secret_backend = secret_backend
         self.personal_store = personal_store
         self.clock = clock
         self.use_system_keyring = use_system_keyring
@@ -133,6 +135,21 @@ class WorkspaceManager:
         self.executive.spend = self.router.week_text
         self.router.guard = _dose_guard
         self.router.health_model = self._health_model
+        from openjarvis.modules.monitor import Monitor
+        from openjarvis.modules.notify import label_of
+        from openjarvis.modules.push import Push
+
+        # Background checks and phone notifications (Phase G, ADR 0020).
+        self.push = Push(self.home / "push.json", personal_store, labels=label_of)
+        self.monitor = Monitor(
+            self, push=self.push, clock=lambda: self.clock().timestamp()
+        )
+        from openjarvis.modules.worker import WorkerLink
+
+        # The optional cloud worker for checks with the PC off.
+        self.worker = WorkerLink(self, clock=lambda: self.clock().timestamp())
+        self.monitor.covered = self.worker.covered
+        self.monitor.link = self.worker
 
     def _health_model(self, texts: list[str]) -> Optional[str]:
         """The local model for a health question, when the owner keeps health local."""
@@ -244,6 +261,7 @@ class WorkspaceManager:
             SecretBox(
                 self._folder(ws_id) / "secrets.json",
                 f"ALFRED/{ws_id}",
+                backend=self.secret_backend,
                 use_system=self.use_system_keyring,
             )
         )
@@ -478,21 +496,25 @@ class WorkspaceManager:
 
     # -- alerts, briefings ----------------------------------------------------
 
-    def _alerts(self) -> list[dict]:
-        out: list[dict] = []
+    def _approvals_alert(self) -> list[dict]:
         pending = self.pending_count()
-        if pending:
-            out.append(
-                {
-                    "id": f"approvals:{pending}",
-                    "title": f"{pending} waiting for your approval",
-                    "body": "Open Approvals to approve, edit or reject.",
-                    "link": "/approvals",
-                    "category": "approvals",
-                }
-            )
+        if not pending:
+            return []
+        return [
+            {
+                "id": f"approvals:{pending}",
+                "title": f"{pending} waiting for your approval",
+                "body": "Open Approvals to approve, edit or reject.",
+                "link": "/approvals",
+                "category": "approvals",
+            }
+        ]
+
+    def module_alerts(self, module: str) -> list[dict]:
+        """One module's alerts from every workspace, labelled with it."""
+        out: list[dict] = []
         for ws in self.list():
-            for alert in self.runtime(ws.id).alerts():
+            for alert in self.runtime(ws.id).module_alerts(module):
                 out.append(
                     {
                         **alert,
@@ -503,21 +525,37 @@ class WorkspaceManager:
                 )
         return out
 
-    def alerts(self, only_new: bool = False) -> list[dict]:
-        """Everything raised now; with only_new, what should pop up now."""
-        current = self._alerts()
-        if not only_new:
-            return current
-        if self.pending_count() == 0:
-            # "N waiting for your approval" is out of date once all are answered.
-            self.notifications.mark_read(category="approvals")
+    def _module_alerts_all(self) -> list[dict]:
+        from openjarvis.modules.runtime import ModuleRuntime
+
+        out: list[dict] = []
+        for module, _, _ in ModuleRuntime.ALERT_MODULES:
+            out.extend(self.module_alerts(module))
+        return out
+
+    def _alerts(self) -> list[dict]:
+        return self._approvals_alert() + self._module_alerts_all()
+
+    def core_alerts(self) -> list[dict]:
+        """Due now apart from the modules: briefing, reminders, approvals, budget."""
         daily = self._daily_briefing()
         later = self.executive.due()
         with self._lock:
             queued, self._queued = self._queued, []
-        return self.notifications.ingest(
-            ([daily] if daily else []) + later + queued + current
-        )
+        return ([daily] if daily else []) + later + queued + self._approvals_alert()
+
+    def deliver(self, alerts: list[dict]) -> list[dict]:
+        """Record alerts in the notification centre; the pop-ups due now."""
+        if self.pending_count() == 0:
+            # "N waiting for your approval" is out of date once all are answered.
+            self.notifications.mark_read(category="approvals")
+        return self.notifications.ingest(alerts)
+
+    def alerts(self, only_new: bool = False) -> list[dict]:
+        """Everything raised now; with only_new, what should pop up now."""
+        if not only_new:
+            return self._alerts()
+        return self.deliver(self.core_alerts() + self._module_alerts_all())
 
     def briefing(self) -> str:
         parts = []

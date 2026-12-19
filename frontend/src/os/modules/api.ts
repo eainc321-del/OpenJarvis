@@ -166,6 +166,8 @@ export interface Integration {
   account?: string;
   other_workspace?: boolean;
   off?: boolean;
+  /** For services with background checks: who checks them. */
+  watched?: '24/7' | 'pc';
 }
 
 export interface Alert {
@@ -182,6 +184,8 @@ export interface MarketsStatus {
   has_stock_key: boolean;
   has_history_key: boolean;
   move_alert: number;
+  /** Which watchlist news pops up: confirmed only, reported too, or none. */
+  news_alert?: 'confirmed' | 'reported' | 'off';
 }
 
 export type AssetKind = 'stock' | 'crypto' | 'fx';
@@ -499,6 +503,78 @@ export interface AdEntry {
   amount: number;
 }
 
+export interface BackgroundJob {
+  id: string;
+  label: string;
+  what: string;
+  module: string | null;
+  enabled: boolean;
+  every: number;
+  cap: number;
+  default_every: number;
+  default_cap: number;
+  relevant: boolean;
+  runs_today: number;
+  last: { at?: number; ok?: boolean; error?: string; took_ms?: number; found?: number };
+  next_at: number | null;
+  capped: boolean;
+}
+
+export interface PushSettings {
+  enabled: boolean;
+  server: string;
+  detail: 'short' | 'full';
+  when: 'away' | 'always';
+  topic: string;
+  subscribe_url: string;
+  has_token: boolean;
+  last_sent: string;
+}
+
+export interface WorkerModule { id: string; name: string; on: boolean; moved: boolean; needs_yes: boolean }
+
+export interface WorkerStatus {
+  configured: boolean;
+  url: string;
+  chosen: Record<string, string[]>;
+  health_ok: boolean;
+  last_sync: number | null;
+  last_contact: number | null;
+  last_pull: string | null;
+  reachable: boolean;
+  error: string;
+  remote: { version: number; running: boolean; workspaces: { id: string; name: string; modules: string[] }[]; push: { enabled: boolean; last_sent: string } } | null;
+  eligible: { id: string; name: string; modules: WorkerModule[] }[];
+  pending_sync: boolean;
+}
+
+export interface Background {
+  running: boolean;
+  where: 'pc' | 'worker';
+  tick_seconds: number;
+  app_seen_at: number | null;
+  away: boolean;
+  jobs: BackgroundJob[];
+  push: PushSettings;
+  worker: WorkerStatus;
+}
+
+export const backgroundApi = {
+  get: () => call<Background>('/background'),
+  job: (id: string, body: Partial<{ enabled: boolean; every: number; cap: number }>) =>
+    call<BackgroundJob>(`/background/jobs/${encodeURIComponent(id)}`, 'PUT', body),
+  runJob: (id: string) => call<BackgroundJob>(`/background/jobs/${encodeURIComponent(id)}/run`, 'POST'),
+  push: (body: Partial<{ enabled: boolean; server: string; detail: string; when: string; token: string; new_topic: boolean }>) =>
+    call<PushSettings>('/background/push', 'PUT', body),
+  testPush: () => call<PushSettings>('/background/push/test', 'POST'),
+  link: (url: string, code: string) => call<WorkerStatus>('/background/worker', 'PUT', { url, code }),
+  unlink: () => call<WorkerStatus>('/background/worker', 'DELETE'),
+  choose: (chosen: Record<string, string[]>, health_ok: boolean) =>
+    call<WorkerStatus>('/background/worker/choose', 'PUT', { chosen, health_ok }),
+  sync: () => call<WorkerStatus>('/background/worker/sync', 'POST'),
+  pull: () => call<{ added: number }>('/background/worker/pull', 'POST'),
+};
+
 const q = (store: string) => (store ? `&store=${encodeURIComponent(store)}` : '');
 
 export const modulesApi = {
@@ -535,7 +611,8 @@ export const modulesApi = {
   research: (symbol: string) => call<Research>(`/markets/research/${encodeURIComponent(symbol)}`),
   addRule: (symbol: string, direction: 'above' | 'below', price: number) => call<{ rules: PriceRule[] }>('/markets/rules', 'POST', { symbol, direction, price }),
   removeRule: (id: string) => call<{ rules: PriceRule[] }>(`/markets/rules/${id}`, 'DELETE'),
-  marketsSettings: (move_alert: number) => call<MarketsStatus>('/markets/settings', 'PUT', { move_alert }),
+  marketsSettings: (body: { move_alert?: number; news_alert?: 'confirmed' | 'reported' | 'off' }) =>
+    call<MarketsStatus>('/markets/settings', 'PUT', body),
   setHistoryKey: (key: string) => call<MarketsStatus>('/markets/history-key', 'PUT', { key }),
   researchSettings: () => call<ResearchSettings>('/markets/research-settings'),
   setResearchSettings: (body: { sec_contact?: string; screening?: Partial<ScreenSettings> }) =>
@@ -549,7 +626,7 @@ export const modulesApi = {
     call<Portfolio>('/markets/holdings', 'POST', { symbol, quantity, cost, kind }),
   importHoldings: (csv: string) => call<Portfolio & { added: number; problems: string[] }>('/markets/holdings/import', 'POST', { csv }),
   removeHolding: (id: string) => call<Portfolio>(`/markets/holdings/${encodeURIComponent(id)}`, 'DELETE'),
-  alerts: (onlyNew: boolean) => call<{ alerts: Alert[] }>(`/alerts?only_new=${onlyNew}`),
+  alerts: (onlyNew: boolean, visible = true) => call<{ alerts: Alert[] }>(`/alerts?only_new=${onlyNew}&visible=${visible}`),
   modify: (id: string, changes: Record<string, string | number>) => call<Approval>(`/approvals/${id}/modify`, 'POST', { changes }),
   postpone: (id: string, until: number) => call<Approval>(`/approvals/${id}/postpone`, 'POST', { until }),
   workspaces: () => call<WorkspaceList>('/workspaces'),

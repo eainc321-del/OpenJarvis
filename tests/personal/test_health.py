@@ -719,3 +719,26 @@ def test_briefing_keeps_health_out_of_saved_files(api, world, mgr, tmp_path):
         (tmp_path / "executive" / "briefings").glob("*-morning.json")
     ).read_text()
     assert "3.3" not in saved and "Health page" in saved
+
+
+def test_repeating_overnight_lows_raise_one_pattern_alert(api, world, tmp_path):
+    rows = []
+    midnight = int(datetime(2026, 12, 17, tzinfo=UTC).timestamp())
+    for back in range(7):
+        night = [110] * 25
+        if back in (0, 2, 4):
+            night[8:12] = [58, 55, 54, 60]
+        rows += history(night, midnight - back * 86400)
+    rows.append(live(1, 112))
+    connect(api, world, rows=rows)
+    alerts = api.get(f"{P}/alerts").json()["alerts"]
+    (p,) = [a for a in alerts if ":health:pattern:" in a["id"]]
+    assert p["category"] == "health.pattern"
+    assert p["id"].endswith(":health:pattern:nights:2026-W51")
+    assert p["title"] == "Overnight lows keep coming back"
+    assert p["body"].startswith("Lows on 3 of the last 7 nights.")
+    api.get(f"{P}/alerts", params={"only_new": True})
+    saved = json.loads((tmp_path / "notifications.json").read_text())
+    (kept,) = [i for i in saved["items"] if i["category"] == "health.pattern"]
+    assert kept["body"].startswith("Open Health → Patterns.")
+    assert "Lows on 3" not in json.dumps(saved)

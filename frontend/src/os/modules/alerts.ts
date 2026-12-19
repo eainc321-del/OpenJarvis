@@ -35,7 +35,7 @@ export function useModuleAlerts(active: boolean): void {
       await refresh();
       let alerts: Alert[] = [];
       try {
-        alerts = (await modulesApi.alerts(true)).alerts;
+        alerts = (await modulesApi.alerts(true, document.visibilityState === 'visible')).alerts;
       } catch {
         return;
       }

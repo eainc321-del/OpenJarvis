@@ -28,7 +28,7 @@ function ago(ts?: number | null): string {
 function Card({ item, onCheck, checking }: { item: Integration; onCheck: () => void; checking: boolean }) {
   const st = STATUS_INFO[item.status];
   const disconnectedOff = item.status === 'disconnected' && !item.checked_at;
-  const canCheck = !['planned', 'config_required'].includes(item.status) && !item.off && ['shopify', 'coingecko', 'finnhub'].includes(item.id);
+  const canCheck = !['planned', 'config_required'].includes(item.status) && !item.off && ['shopify', 'coingecko', 'finnhub', 'ntfy', 'cloud_worker'].includes(item.id);
   return (
     <div className="jos-panel p-5" data-integration={item.id} data-status={item.status} style={{ opacity: item.status === 'planned' ? 0.75 : 1 }}>
       <div className="flex items-start gap-3">
@@ -43,6 +43,11 @@ function Card({ item, onCheck, checking }: { item: Integration; onCheck: () => v
             {item.account && <span style={{ color: 'var(--color-text-tertiary)' }}>· {item.account}</span>}
           </div>
           {item.message && <p className="text-[13px] mt-1" style={{ color: 'var(--color-text-secondary)' }}>{item.message}</p>}
+          {item.watched && !item.off && item.status !== 'config_required' && (
+            <p className="text-[12px] mt-1" data-watched={item.watched} style={{ color: item.watched === '24/7' ? 'var(--color-success)' : 'var(--color-text-tertiary)' }}>
+              {item.watched === '24/7' ? 'Checked 24/7 by your cloud worker' : 'Checked while ALFRED runs on this PC'}
+            </p>
+          )}
           {(item.checked_at || item.last_ok) && (
             <p className="text-[12px] mt-1" style={{ color: 'var(--color-text-tertiary)' }}>
               {item.checked_at ? `Last call ${ago(item.checked_at)}` : ''}

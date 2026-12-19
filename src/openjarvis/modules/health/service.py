@@ -796,6 +796,61 @@ class HealthService:
     # -- alerts -------------------------------------------------------------------
 
     def alerts(self) -> list[dict]:
+        """Reading alerts, plus repeating patterns (checked at most hourly)."""
+        out = self._reading_alerts()
+        if out is None:
+            return []
+        return out + self._pattern_alerts()
+
+    def _pattern_alerts(self) -> list[dict]:
+        """A pattern that keeps coming back: overnight lows, lows with training.
+
+        Counts only, no values; the stored text says to open Health.
+        """
+        now = self.now()
+        cached = getattr(self, "_patterns_cache", None)
+        if cached and now - cached[0] < 3600:
+            return cached[1]
+        out: list[dict] = []
+        week = self.today().isocalendar()
+        tag = f"{week[0]}-W{week[1]:02d}"
+        stored = "Open Health → Patterns. " + ALERT_NOTE
+        try:
+            nights = self.patterns(7)["nights"]
+            low_nights = [n for n in nights if n["lows"]]
+            if len(low_nights) >= 3:
+                out.append(
+                    {
+                        "id": f"health:pattern:nights:{tag}",
+                        "title": "Overnight lows keep coming back",
+                        "body": f"Lows on {len(low_nights)} of the last "
+                        f"{len(nights)} nights. Open Health for the times. "
+                        f"{ALERT_NOTE}",
+                        "stored_body": stored,
+                        "link": "/my-health",
+                        "category": "health.pattern",
+                    }
+                )
+            sessions = self.patterns(14)["sessions"]
+            with_lows = [x for x in sessions if x["lows_during"] or x["lows_after"]]
+            if len(with_lows) >= 2:
+                out.append(
+                    {
+                        "id": f"health:pattern:training:{tag}",
+                        "title": "Lows with training, more than once",
+                        "body": f"Lows during or after {len(with_lows)} training "
+                        f"sessions in the last 14 days. {ALERT_NOTE}",
+                        "stored_body": stored,
+                        "link": "/my-health",
+                        "category": "health.pattern",
+                    }
+                )
+        except Exception:  # noqa: BLE001 - patterns are a bonus, never block alerts
+            logger.debug("Pattern check failed", exc_info=True)
+        self._patterns_cache = (now, out)
+        return out
+
+    def _reading_alerts(self) -> Optional[list[dict]]:
         """The owner's own thresholds, fast falls and missing data.
 
         Each is raised once per episode (the notification centre also drops
@@ -803,7 +858,7 @@ class HealthService:
         pop-up shows them, the saved list says to open Health.
         """
         if not self.connected():
-            return []
+            return None
         self.sync()
         s = self.settings()
         latest = self.store.latest()

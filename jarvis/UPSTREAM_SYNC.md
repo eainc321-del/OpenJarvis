@@ -105,3 +105,12 @@ Keep this list current. It is the checklist for every upstream merge.
 | `src/openjarvis/modules/store/service.py` | `units_sold(days)` for the supplier comparison | F |
 | `frontend/src/App.tsx`, `frontend/src/os/shell/nav.ts`, `frontend/src/os/pages/ModulesPage.tsx` | Routes and navigation for `/whatsapp` and `/content` | F |
 | `frontend/src/os/pages/ApprovalsPage.tsx` | Details keep their line breaks (content reviews show the script by section) | F |
+| `src/openjarvis/modules/runtime.py` | Alert modules in one table (`ALERT_MODULES`); starts the background monitor with the server (off under pytest or `OPENJARVIS_MONITOR=0`) | G |
+| `src/openjarvis/modules/workspaces.py` | Alerts split per module; `deliver()`; phone notifications, monitor and worker link per install; optional key store backend (for the worker) | G |
+| `src/openjarvis/modules/notify.py` | `record()` and `since()` for alerts found elsewhere; new kinds: order spike, supplier quote, watchlist news, glucose pattern, service failing/back | G |
+| `src/openjarvis/modules/routes.py` | `/background*` routes; `/alerts` takes `visible`; Markets `news_alert` setting; Integrations get phone/worker lights and 24/7 labels | G |
+| `src/openjarvis/modules/integrations.py` | ntfy and cloud worker entries; `watched` label; Check sends a test or calls the worker | G |
+| `src/openjarvis/modules/store/service.py`, `comms/service.py`, `markets/service.py`, `health/service.py` | New alerts: order spike, new supplier quote, watchlist news, glucose patterns | G |
+| `frontend/src/App.tsx`, `frontend/src/os/shell/nav.ts` | Route and navigation for `/background` | G |
+| `frontend/src/os/modules/alerts.ts`, `frontend/src/os/modules/api.ts` | Pop-up polling says whether the window is in view; background API | G |
+| `frontend/src/os/pages/IntegrationsPage.tsx`, `frontend/src/os/pages/MarketsPage.tsx` | "Checked 24/7" labels; watchlist news choice | G |

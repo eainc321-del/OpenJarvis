@@ -51,7 +51,7 @@ Hard lines that hold in every phase:
 
 ## 2. Where we are today
 
-Status after Phase F (branch `claude/tender-davinci-3kbs1l`, ADRs 0013 to 0019). Three labels are used throughout:
+Status after Phase G (branch `claude/tender-davinci-3kbs1l`, ADRs 0013 to 0020). Three labels are used throughout:
 - **Built:** works end to end and is tested.
 - **Demo:** visual or sample behaviour, not connected to real data.
 - **Planned:** not started.
@@ -92,11 +92,14 @@ Status after Phase F (branch `claude/tender-davinci-3kbs1l`, ADRs 0013 to 0019).
 | Model routing, AI budgets, cost report | Built | Phase B. Daily and monthly limits; local fallback or pause at 100%. Streamed costs are estimates. |
 | Google Calendar (read-only) | Built, needs setup | Phase B. Needs the owner's own free Google OAuth client. |
 | Contextual card on Command | Built | Phase B. |
-| Background operation with the PC off | Planned | Phase G. |
+| Background checks with schedules, daily limits and a run log; service health alerts | Built | Phase G, ADR 0020. In-process scheduler while ALFRED runs; Settings → Background. |
+| New alerts: order spike, new supplier quote, watchlist news, glucose patterns | Built | Phase G. News follows the chosen label (confirmed only by default). |
+| Phone notifications (ntfy) | Built, needs setup | Phase G. Free; private topic; short messages by default, health always short; only when away by default. |
+| Cloud worker for checks with the PC off | Built, not deployed | Phase G, ADR 0020. Same code headless (`deploy/worker/`); pairing, encrypted sync of chosen modules only, glucose needs a yes. Needs a server the owner rents (~$5–25/month). |
 | Multi-user workspaces on one server | Planned | Phase H (see section 5). Workspaces inside one install are built (Phase A). |
 | Windows installer and shareable zip | Built | `scripts/windows/`, `jarvis/HOME_SETUP.md`. |
 
-Test baseline: 995 Python tests in the personal, server and analytics suites, 204 frontend tests, plus the upstream suite (10,239 at Phase 0, see `jarvis/BASELINE.md`).
+Test baseline: 1,018 Python tests in the personal, server and analytics suites, 208 frontend tests, plus the upstream suite (10,239 at Phase 0, see `jarvis/BASELINE.md`).
 
 ---
 
@@ -415,6 +418,7 @@ Each phase ends with a report to the owner (section 12) and waits for approval b
 - **Features:** optional personal cloud worker that runs scheduled research, monitoring and webhooks with the PC off; push notifications to phone; per-job schedules and budgets; integration health monitor; event triggers (new supplier quote, order spike, overdue fulfilment, watchlist news, glucose pattern).
 - **Dependencies:** A–D.
 - **Architecture:** ADR 0006 (Redis + arq) on a small VPS; encrypted sync of the selected workspaces; the PC app shows which integrations are monitored 24/7.
+- **As built (ADR 0020):** an in-process scheduler instead of Redis + arq; ntfy for phone alerts; the worker is the same code run headless in Docker behind Caddy; pairing code → HKDF keys, every body Fernet-sealed. Not deployed: needs the owner's server.
 - **Security:** only chosen integrations move; keys encrypted with a key the owner holds; health stays local unless chosen.
 - **Complexity:** L.
 - **Recurring cost:** ~$10–25/month.

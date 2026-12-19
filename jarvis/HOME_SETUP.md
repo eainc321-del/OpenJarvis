@@ -169,7 +169,22 @@ Try: "What's waiting for me in WhatsApp?", "Compare the quotes for [product]", "
 5. **Your own results:** export your Instagram or TikTok insights as CSV and import them under **My results**.
 6. **Peptide posts:** they must pass **Rules check** and then be approved in **Approvals** with the reviewer's name. ALFRED never posts anything: you publish it, then mark it posted.
 
-## 12. Try it
+## 12. Background checks and phone alerts (10 minutes)
+
+ALFRED checks your shops, email, markets and glucose on its own while it's running on your PC. **Settings → Background** shows each check, how often it runs, its daily limit and when it last ran. You can change those, switch a check off or run it now.
+
+**Alerts on your phone (free):**
+
+1. Install the **ntfy** app on your phone (App Store or Google Play).
+2. In ALFRED, **Background → Phone notifications**, switch on **Send alerts to my phone**. ALFRED makes a private topic: press **Copy**.
+3. In the ntfy app, press **+**, paste the topic, and subscribe.
+4. Press **Send a test**. It should arrive in a few seconds.
+
+By default a message says only what kind of alert it is ("Store alert. Open ALFRED for details."), and only while you're away from the PC. Health alerts never say more. Anyone with the topic can read the messages, so keep it private; **Make a new topic** if it leaks.
+
+**While the PC is off (optional, costs money):** a small server of your own (about $5 to $25 a month) can keep chosen checks running. It's not set up for you: renting one is your decision. The steps are in `deploy/worker/README.md` in the ALFRED folder. Then **Background → Cloud worker**: paste its address and pairing code, tick what it should check, and **Send settings**. Integrations then shows **Checked 24/7** next to those services.
+
+## 13. Try it
 
 Say "Hey Alfred", then:
 
@@ -190,7 +205,7 @@ The first "Hey Alfred" each day starts with your store briefing.
 
 ## Where your keys are kept
 
-On Windows, your keys (Anthropic, ElevenLabs, Shopify, Finnhub, Twelve Data, LibreLinkUp, email app passwords, the Operations key, the YouTube key) are kept in **Windows Credential Manager**, not in a plain file. You can see them in **Control Panel → Credential Manager → Windows Credentials**, listed as `ALFRED/...`. Each workspace has its own. **Settings → Workspaces** shows where each workspace's keys are kept.
+On Windows, your keys (Anthropic, ElevenLabs, Shopify, Finnhub, Twelve Data, LibreLinkUp, email app passwords, the Operations key, the YouTube key, the phone alerts topic, the worker's pairing code) are kept in **Windows Credential Manager**, not in a plain file. You can see them in **Control Panel → Credential Manager → Windows Credentials**, listed as `ALFRED/...`. Each workspace has its own. **Settings → Workspaces** shows where each workspace's keys are kept.
 
 ## If something's wrong
 
@@ -203,5 +218,6 @@ On Windows, your keys (Anthropic, ElevenLabs, Shopify, Finnhub, Twelve Data, Lib
 - **A WhatsApp Business number for suppliers:** optional, through Meta's official Business API, only if you decide to.
 - **Instagram and TikTok insights directly, assisted browsing of TikTok Creative Center and Meta Ad Library, a posting scheduler:** later; use CSV exports and typed-in numbers until then.
 - **Ad spend from Meta and TikTok directly:** needs their app review; enter it by hand until then.
+- **A cloud worker for checks while the PC is off:** built, but you rent the server yourself (see section 12).
 
-Next: ALFRED working while your PC is off (Phase G).
+Next: the AI workforce page and sharing workspaces with family (Phase H).

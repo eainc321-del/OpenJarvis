@@ -46,12 +46,16 @@ CATEGORIES: tuple[Category, ...] = (
     Category("approvals", "Approvals waiting", "high", "core"),
     Category("briefing", "Briefings (morning, evening, weekly)", "high", "core"),
     Category("budget", "AI budget warnings", "high", "core"),
+    Category("integration.failing", "A service stopped working", "high", "core"),
+    Category("integration.back", "A service works again", "info", "core"),
     Category("store.late", "Orders not shipped in time", "high", "store"),
     Category("store.return", "Return requests", "medium", "store"),
     Category("store.low", "Low stock", "medium", "store"),
+    Category("store.spike", "Orders well above usual", "medium", "store"),
     Category("email.urgent", "Urgent emails", "high", "email"),
     Category("email.overdue", "Emails waiting too long", "high", "email"),
     Category("email.suspicious", "Possible scam emails", "medium", "email"),
+    Category("email.quote", "New supplier quotes", "medium", "email"),
     Category("ops.stock", "Oversold stock", "high", "ops"),
     Category("ops.money", "Money owed too long", "high", "ops"),
     Category("ops.inquiry", "Inquiries waiting too long", "high", "ops"),
@@ -59,6 +63,7 @@ CATEGORIES: tuple[Category, ...] = (
     Category("ops.alert", "Alerts from your business system", "medium", "ops"),
     Category("markets.rule", "Your price alerts", "high", "markets"),
     Category("markets.move", "Big daily moves", "medium", "markets"),
+    Category("markets.news", "News on your watchlist", "info", "markets"),
     Category(
         "health.low", "Glucose below your alert (backup to Libre)", "critical", "health"
     ),
@@ -67,8 +72,14 @@ CATEGORIES: tuple[Category, ...] = (
     ),
     Category("health.high", "Glucose above your alert", "high", "health"),
     Category("health.stale", "No new glucose readings", "medium", "health"),
+    Category("health.pattern", "Glucose patterns that repeat", "medium", "health"),
 )
 _BY_ID = {c.id: c for c in CATEGORIES}
+
+
+def label_of(category: str) -> str:
+    c = _BY_ID.get(category)
+    return c.label if c else "An alert"
 
 
 def category_of(alert: dict) -> str:
@@ -240,6 +251,7 @@ class NotificationCenter:
                 if "stored_body" in alert:
                     shown[alert["id"]] = alert.get("body", "")
                     alert["body"] = alert.pop("stored_body")
+                    alert["private"] = True  # never in full on a phone
                 items.append(
                     {
                         **alert,
@@ -273,6 +285,51 @@ class NotificationCenter:
             data["seen"] = seen
             self._write(data)
         return [_public(i) for i in pops]
+
+    def record(self, items: list[dict], via: str = "") -> int:
+        """Add alerts raised elsewhere (the cloud worker) to the list only.
+
+        They already reached the phone, so they don't pop up again here, and
+        the same alert raised on this PC later isn't shown twice.
+        """
+        now = self.clock()
+        added = 0
+        with self._lock:
+            data = self._read()
+            have = {i["id"] for i in data.get("items") or []}
+            seen: dict[str, str] = dict(data.get("seen") or {})
+            out: list[dict] = list(data.get("items") or [])
+            for item in items:
+                if not isinstance(item, dict) or not item.get("id"):
+                    continue
+                seen[item["id"]] = now.isoformat()
+                if item["id"] in have:
+                    continue
+                keep = {k: v for k, v in item.items() if k in _KEEP_FIELDS}
+                keep.update(
+                    {
+                        "category": category_of(item),
+                        "read": False,
+                        "pending_pop": False,
+                        "popped_at": item.get("popped_at", ""),
+                        "via": via,
+                    }
+                )
+                keep.setdefault("priority", self.priority(keep["category"]))
+                keep.setdefault("at", now.isoformat())
+                out.append(keep)
+                have.add(item["id"])
+                added += 1
+            out.sort(key=lambda i: i.get("at", ""))
+            data["items"] = out[-KEEP:]
+            data["seen"] = seen
+            self._write(data)
+        return added
+
+    def since(self, after: str = "", limit: int = 200) -> list[dict]:
+        """Items recorded after an ISO time (for the worker to hand back)."""
+        items = [i for i in self._read().get("items") or [] if i.get("at", "") > after]
+        return [_public(i) for i in items[-limit:]]
 
     # -- the list -------------------------------------------------------------
 
@@ -312,6 +369,12 @@ class NotificationCenter:
                     n += 1
             self._write(data)
         return n
+
+
+_KEEP_FIELDS = (
+    "id", "title", "body", "link", "kind", "priority", "at", "workspace",
+    "workspace_name", "private",
+)
 
 
 def _public(item: dict) -> dict:

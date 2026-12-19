@@ -1,0 +1,21 @@
+# HTTPS in front of the ALFRED worker. Caddy fetches and renews a free
+# certificate for WORKER_DOMAIN by itself.
+{$WORKER_DOMAIN} {
+	encode gzip
+	# Settings bundles are small; refuse anything big before it reaches the worker.
+	request_body {
+		max_size 2MB
+	}
+	reverse_proxy worker:8100
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+}
+
+# Optional, only with `--profile ntfy`: your own ntfy server. Remove the #s
+# and set NTFY_DOMAIN in .env.
+# {$NTFY_DOMAIN} {
+# 	reverse_proxy ntfy:80
+# }

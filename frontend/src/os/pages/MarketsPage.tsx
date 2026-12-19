@@ -292,7 +292,15 @@ export function MarketsPage() {
 
   const saveMove = async (n: number) => {
     try {
-      setStatus(await modulesApi.marketsSettings(n));
+      setStatus(await modulesApi.marketsSettings({ move_alert: n }));
+    } catch (e) {
+      toast.error(errorText(e));
+    }
+  };
+
+  const saveNews = async (news_alert: 'confirmed' | 'reported' | 'off') => {
+    try {
+      setStatus(await modulesApi.marketsSettings({ news_alert }));
     } catch (e) {
       toast.error(errorText(e));
     }
@@ -458,6 +466,23 @@ export function MarketsPage() {
                 <span style={muted}>%</span>
               </span>
             </label>
+          )}
+          {status?.has_stock_key && (
+            <div className="mt-4 pt-4 flex items-center justify-between gap-4 flex-wrap" style={line}>
+              <span className="text-[14px]" style={soft}>
+                Pop up for news about your stocks
+                <span className="block text-[12px]" style={muted}>From the last day. Research only, never advice.</span>
+              </span>
+              <Segmented
+                value={status.news_alert ?? 'confirmed'}
+                options={[
+                  { id: 'confirmed', label: 'Confirmed only' },
+                  { id: 'reported', label: 'Reported too' },
+                  { id: 'off', label: 'Off' },
+                ]}
+                onChange={(v) => void saveNews(v)}
+              />
+            </div>
           )}
         </Panel>
 

@@ -873,3 +873,31 @@ def test_tools_and_integration_light(api, world, mgr, agent):
     assert items["email"]["status"] == "connected"
     assert items["email"]["account"] == SHOP
     assert "waiting for a reply" in mgr.runtime().comms.briefing()
+
+
+def test_a_new_supplier_quote_raises_an_alert(api, world, mgr):
+    world["inbox"] = [
+        mail(
+            "a@factory-a.example",
+            "Quotation LED strip",
+            "Unit price USD 2.10 per piece, MOQ 500 pcs, shipping cost $100.",
+            5,
+            name="Factory A",
+        ),
+        mail(
+            "old@factory-c.example",
+            "Quotation LED strip",
+            "Unit price USD 2.50 per piece, MOQ 500 pcs.",
+            24 * 5,
+            name="Factory C",
+        ),
+    ]
+    connect(api, world)
+    quotes = [a for a in mgr.alerts() if ":email:quote:" in a["id"]]
+    assert len(quotes) == 1  # the five-day-old one isn't new
+    (q,) = quotes
+    assert q["category"] == "email.quote"
+    assert q["title"] == "New quote from Factory A"
+    assert q["body"] == (
+        "led strip: USD 2.1 per unit, minimum order 500, lowest landed cost so far."
+    )

@@ -582,3 +582,27 @@ def test_briefing_time_setting(api, mgr):
     assert api.put(f"{P}/briefing/schedule", json={"time": "07:30"}).json() == {
         "time": "07:30"
     }
+
+
+def test_order_spike_alert(api, shop, rt, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime(2026, 12, 17, 15, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(StoreService, "now", lambda self: now)
+    shop.orders.clear()
+    # Over the last 14 days: one order a day before 15:00, one in the evening.
+    for d in range(1, 15):
+        day = now - timedelta(days=d)
+        shop._order(2000 + d, day.replace(hour=10), [(4, 1)], shipped=True)
+        shop._order(3000 + d, day.replace(hour=20), [(4, 1)], shipped=True)
+    for i in range(4):
+        shop._order(4000 + i, now - timedelta(hours=i + 1), [(4, 1)], shipped=True)
+    connect(api)
+    assert rt.store.order_spike() is None  # 4 so far today: under the minimum of 5
+    shop._order(4010, now - timedelta(minutes=5), [(4, 1)], shipped=True)
+    rt.store._cache.clear()
+    assert rt.store.order_spike() == {"today": 5, "usual": 1.0, "days": 14}
+    (a,) = [x for x in rt.store.alerts() if x["id"].startswith("store:spike:")]
+    assert a["title"] == "Orders are up today: 5 so far"
+    assert a["body"] == "Usually about 1 by this time (average of the last 14 days)."
+    assert a["category"] == "store.spike"

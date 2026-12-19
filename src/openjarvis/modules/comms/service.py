@@ -1107,6 +1107,31 @@ class CommsService:
                         "category": "email.urgent",
                     }
                 )
+        cutoff = self.clock() - 2 * 86400
+        for group in self.quotes()["groups"]:
+            for q in group["quotes"]:
+                if (q.get("ts") or 0) < cutoff:
+                    continue
+                price = (q.get("unit_price") or {}).get("amount")
+                cur = (q.get("unit_price") or {}).get("currency") or ""
+                bits = []
+                if price is not None:
+                    bits.append(f"{cur} {price:g} per unit".strip())
+                if q.get("moq"):
+                    bits.append(f"minimum order {q['moq']}")
+                if q.get("landed") is not None and q.get("best"):
+                    bits.append("lowest landed cost so far")
+                out.append(
+                    {
+                        "id": f"email:quote:{q['id']}",
+                        "title": f"New quote from {q.get('supplier') or 'a supplier'}",
+                        "body": f"{group['product']}: "
+                        + (", ".join(bits) or "open Email to see it")
+                        + ".",
+                        "link": "/email",
+                        "category": "email.quote",
+                    }
+                )
         return out
 
     def briefing(self) -> str:

@@ -438,8 +438,50 @@ class StoreService:
             parts.append(f"Running low on {names}.")
         return " ".join(parts)
 
+    def order_spike(self, days: int = 14) -> Optional[dict]:
+        """Orders so far today against the usual count by this time of day.
+
+        A spike is at least 5 orders and at least twice the average of the
+        last ``days`` days up to the same time. None when there's no spike.
+        """
+        now = self.now()
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        since = now - midnight
+        orders = [
+            o
+            for o in self._orders_since(midnight - timedelta(days=days))
+            if not o.get("cancelledAt")
+        ]
+        today = 0
+        before = 0
+        for o in orders:
+            at = _parse(o["createdAt"]).astimezone(now.tzinfo)
+            if at >= midnight:
+                today += 1
+                continue
+            start = at.replace(hour=0, minute=0, second=0, microsecond=0)
+            if at - start <= since:
+                before += 1
+        usual = before / days
+        if today < 5 or today < 2 * usual:
+            return None
+        return {"today": today, "usual": round(usual, 1), "days": days}
+
     def alerts(self) -> list[dict]:
         out = []
+        spike = self.order_spike()
+        if spike:
+            day = self.now().date().isoformat()
+            out.append(
+                {
+                    "id": f"store:spike:{day}",
+                    "title": f"Orders are up today: {spike['today']} so far",
+                    "body": f"Usually about {spike['usual']:g} by this time "
+                    f"(average of the last {spike['days']} days).",
+                    "link": "/store",
+                    "category": "store.spike",
+                }
+            )
         for o in self.to_ship():
             if o["late"]:
                 out.append(

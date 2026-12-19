@@ -37,8 +37,21 @@ PLANNED = "planned"
 MARKET_KEYS = {"twelvedata": "twelve data", "sec_edgar": "sec edgar"}
 
 MONITORING = (
-    "Checked while ALFRED runs on this PC. Nothing is checked while it's closed."
+    "Checked while ALFRED runs on this PC. Nothing is checked while it's closed, "
+    "unless you link your own cloud worker on the Background page."
 )
+
+# Which module's checks a service belongs to, for the "checked 24/7" label.
+WATCHED_BY = {
+    "shopify": "store",
+    "finnhub": "markets",
+    "coingecko": "markets",
+    "twelvedata": "markets",
+    "librelinkup": "health",
+    "nightscout": "health",
+    "email": "email",
+    "ops_api": "ops",
+}
 
 
 # -- what each service can do ---------------------------------------------------
@@ -278,6 +291,32 @@ CATALOGUE: tuple[Capability, ...] = (
         "platform's app review first.",
         phase="later",
     ),
+    Capability(
+        "ntfy",
+        "Phone notifications (ntfy)",
+        "Background",
+        "any",
+        reads="None",
+        writes="Short alerts to your phone; health is never put in a message",
+        auth="A private topic name ALFRED makes (optional access token for "
+        "your own server)",
+        cost="Free (ntfy.sh, or your own ntfy server)",
+        notes="Set up on the Background page. Messages say which kind of alert "
+        "it is unless you choose full detail.",
+    ),
+    Capability(
+        "cloud_worker",
+        "Your cloud worker",
+        "Background",
+        "any",
+        reads="Only the modules you choose, encrypted in transit and at rest",
+        writes="None (it checks, then tells your phone and this PC)",
+        auth="A pairing code the worker makes (shown by its code command)",
+        cost="Your own small server, about $5 to $25 a month; nothing is "
+        "rented for you",
+        notes="Optional. Keeps chosen checks running while this PC is off. "
+        "Health moves only if you say yes.",
+    ),
 )
 
 BY_ID = {c.id: c for c in CATALOGUE}
@@ -348,6 +387,10 @@ class HealthBook:
         with self._lock:
             h = self._book.get(key)
             return None if h is None else Health(**asdict(h))
+
+    def snapshot(self) -> dict[str, Health]:
+        with self._lock:
+            return {k: Health(**asdict(h)) for k, h in self._book.items()}
 
     def clear(self) -> None:
         with self._lock:
@@ -587,18 +630,72 @@ def status_for(cap: Capability, rt, personal_store=None, calendar=None) -> dict:
     return {"status": CONFIG_REQUIRED, "message": ""}
 
 
-def listing(rt, personal_store=None, calendar=None) -> list[dict]:
-    return [
-        {**cap.record(), **status_for(cap, rt, personal_store, calendar)}
-        for cap in CATALOGUE
-    ]
+def listing(rt, personal_store=None, calendar=None, background=None) -> list[dict]:
+    out = []
+    for cap in CATALOGUE:
+        item = {**cap.record(), **status_for(cap, rt, personal_store, calendar)}
+        if background is not None:
+            item.update(_background_status(cap, background))
+        out.append(item)
+    return out
 
 
-def check(cap_id: str, rt, personal_store=None, calendar=None) -> dict:
+def _background_status(cap: Capability, bg: dict) -> dict:
+    """Lights for phone notifications and the worker, and the 24/7 label."""
+    out: dict = {}
+    worker = bg.get("worker") or {}
+    if cap.id == "ntfy":
+        push = bg.get("push") or {}
+        if not push.get("enabled"):
+            out = {
+                "status": CONFIG_REQUIRED,
+                "message": "Off. Turn on phone notifications on the Background page.",
+            }
+        else:
+            out = _from_health("ntfy", "On; nothing sent yet.")
+            out["account"] = push.get("server", "")
+    elif cap.id == "cloud_worker":
+        if not worker.get("configured"):
+            out = {
+                "status": CONFIG_REQUIRED,
+                "message": "Not linked. Optional: see the Background page.",
+            }
+        else:
+            out = _from_health("worker", "Linked; not reached yet.")
+            out["account"] = worker.get("url", "")
+    module = WATCHED_BY.get(cap.id)
+    if module:
+        chosen = (worker.get("chosen") or {}).get(bg.get("ws", ""), [])
+        live = worker.get("configured") and worker.get("reachable")
+        out["watched"] = "24/7" if live and module in chosen else "pc"
+    return out
+
+
+def check(cap_id: str, rt, personal_store=None, calendar=None, background=None) -> dict:
     """Make one real, read-only call now and report what happened."""
     cap = BY_ID.get(cap_id)
     if cap is None:
         raise KeyError(cap_id)
+    if background is not None:
+        probe = background.get("probe")
+        if cap.id in ("ntfy", "cloud_worker") and probe is not None:
+            try:
+                probe(cap.id)
+            except Exception:  # noqa: BLE001 - recorded in HEALTH by the call
+                pass
+        result = (
+            {**cap.record(), **status_for(cap, rt, personal_store, calendar)}
+            if cap.id in ("ntfy", "cloud_worker")
+            else _check(cap, rt, personal_store, calendar)
+        )
+        bg = {
+            k: v() if callable(v) else v for k, v in background.items() if k != "probe"
+        }
+        return {**result, **_background_status(cap, bg)}
+    return _check(cap, rt, personal_store, calendar)
+
+
+def _check(cap, rt, personal_store=None, calendar=None) -> dict:
     before = status_for(cap, rt, personal_store, calendar)
     if before["status"] in (PLANNED, CONFIG_REQUIRED):
         return {**cap.record(), **before}

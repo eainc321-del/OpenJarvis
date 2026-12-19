@@ -353,6 +353,7 @@ def test_status(api):
         "has_stock_key": False,
         "has_history_key": False,
         "move_alert": 5.0,
+        "news_alert": "confirmed",
     }
 
 
@@ -379,3 +380,41 @@ def test_coingecko_tries_once_more_when_busy():
     gecko = CoinGecko(transport=httpx.MockTransport(lambda r: answers.pop(0)))
     gecko.RETRY_AFTER = 0.01
     assert gecko.search("x") == []
+
+
+def test_watchlist_news_alerts_follow_the_chosen_label(api, mgr, markets, monkeypatch):
+    turn_on(api)
+    markets.modules.update(
+        "markets", watchlist=[{"symbol": "AAPL", "kind": "stock", "name": "Apple"}]
+    )
+    ts = int(NOW.timestamp()) - 3600
+    stories = [
+        {"id": 1, "headline": "Apple reports results", "source": "Business Wire",
+         "url": "https://www.businesswire.com/x", "datetime": ts},
+        {"id": 2, "headline": "Apple shares climb", "source": "Reuters",
+         "url": "https://www.reuters.com/y", "datetime": ts},
+        {"id": 3, "headline": "Could Apple buy a carmaker?", "source": "Reuters",
+         "url": "https://www.reuters.com/z", "datetime": ts},
+        {"id": 4, "headline": "Apple old news", "source": "Business Wire",
+         "url": "https://www.businesswire.com/old", "datetime": ts - 3 * 86400},
+    ]
+    stub = SimpleNamespace(news=lambda sym, today, days=7: stories, quote=lambda s: {})
+    monkeypatch.setattr(markets, "stocks", lambda: stub)
+    monkeypatch.setattr(markets, "has_stock_key", lambda: True)
+    monkeypatch.setattr(markets, "quotes", lambda: [])
+
+    def news_ids():
+        return sorted(a["id"].rsplit(":", 1)[1] for a in _ours(mgr.alerts())
+                      if ":markets:news:" in a["id"])
+
+    assert news_ids() == ["1"]  # confirmed only, by default; old news skipped
+    (a,) = [x for x in _ours(mgr.alerts()) if ":news:" in x["id"]]
+    assert a["category"] == "markets.news" and a["title"] == "Apple: Confirmed news"
+    api.put(f"{P}/markets/settings", json={"news_alert": "reported"})
+    markets.forget()
+    assert news_ids() == ["1", "2"]  # the hedged question never pops up
+    assert api.get(f"{P}/markets/status").json()["news_alert"] == "reported"
+    api.put(f"{P}/markets/settings", json={"news_alert": "off"})
+    assert news_ids() == []
+    bad = api.put(f"{P}/markets/settings", json={"news_alert": "all"})
+    assert bad.status_code == 422

@@ -573,6 +573,7 @@ def markets_status(rt: ModuleRuntime = Depends(runtime)) -> dict[str, Any]:
         "has_stock_key": m.has_stock_key(),
         "has_history_key": m.has_history_key(),
         "move_alert": m.move_alert(),
+        "news_alert": m.news_alert(),
     }
 
 
@@ -645,14 +646,21 @@ def markets_remove_rule(rule_id: str, rt: ModuleRuntime = Depends(runtime)) -> d
 
 class MarketSettingsBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    move_alert: float = Field(ge=0, le=50)
+    move_alert: Optional[float] = Field(default=None, ge=0, le=50)
+    news_alert: Optional[str] = Field(default=None, max_length=12)
 
 
 @router.put("/markets/settings")
 def markets_settings(
     body: MarketSettingsBody, rt: ModuleRuntime = Depends(runtime)
 ) -> dict[str, Any]:
-    rt.markets.set_move_alert(body.move_alert)
+    if body.move_alert is not None:
+        rt.markets.set_move_alert(body.move_alert)
+    if body.news_alert is not None:
+        try:
+            rt.markets.set_news_alert(body.news_alert)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     return markets_status(rt)
 
 
@@ -804,10 +812,139 @@ def set_briefing_schedule(
 
 @router.get("/alerts")
 def alerts(
-    only_new: bool = False, mgr: WorkspaceManager = Depends(manager)
+    only_new: bool = False,
+    visible: bool = True,
+    mgr: WorkspaceManager = Depends(manager),
 ) -> dict[str, Any]:
-    """With only_new: the pop-ups due now (after quiet hours and limits)."""
+    """With only_new: the pop-ups due now (after quiet hours and limits).
+
+    While the background monitor runs, it does the checking and this only
+    hands the open window what it found since the last ask.
+    """
+    if only_new and mgr.monitor.running():
+        return {"alerts": mgr.monitor.drain(visible=visible)}
     return {"alerts": mgr.alerts(only_new=only_new)}
+
+
+# -- background checks and phone notifications (Phase G) ----------------------
+
+
+def _background(mgr: WorkspaceManager) -> dict[str, Any]:
+    from openjarvis.modules.worker import link_status
+
+    return {
+        **mgr.monitor.status(),
+        "push": mgr.push.settings(),
+        "worker": link_status(mgr),
+    }
+
+
+@router.get("/background")
+def background(mgr: WorkspaceManager = Depends(manager)) -> dict[str, Any]:
+    return _background(mgr)
+
+
+class JobBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: Optional[bool] = None
+    every: Optional[int] = None
+    cap: Optional[int] = None
+
+
+@router.put("/background/jobs/{job_id}")
+def update_job(
+    job_id: str, body: JobBody, mgr: WorkspaceManager = Depends(manager)
+) -> dict[str, Any]:
+    try:
+        return mgr.monitor.update(job_id, body.enabled, body.every, body.cap)
+    except KeyError:
+        raise HTTPException(404, "No such check.") from None
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/background/jobs/{job_id}/run")
+def run_job(job_id: str, mgr: WorkspaceManager = Depends(manager)) -> dict[str, Any]:
+    try:
+        return mgr.monitor.run_now(job_id)
+    except KeyError:
+        raise HTTPException(404, "No such check.") from None
+
+
+class PushBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: Optional[bool] = None
+    server: Optional[str] = Field(default=None, max_length=200)
+    detail: Optional[str] = Field(default=None, max_length=10)
+    when: Optional[str] = Field(default=None, max_length=10)
+    token: Optional[str] = Field(default=None, max_length=200)
+    new_topic: bool = False
+
+
+@router.put("/background/push")
+def update_push(body: PushBody, mgr: WorkspaceManager = Depends(manager)) -> dict:
+    try:
+        return mgr.push.update(**body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+class WorkerLinkBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(max_length=200)
+    code: str = Field(max_length=200)
+
+
+class WorkerChooseBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    chosen: dict[str, list[str]]
+    health_ok: bool = False
+
+
+def _worker_call(fn):
+    from openjarvis.modules.worker import WorkerError
+
+    try:
+        return fn()
+    except WorkerError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.put("/background/worker")
+def link_worker(body: WorkerLinkBody, mgr: WorkspaceManager = Depends(manager)):
+    return _worker_call(lambda: mgr.worker.link(body.url, body.code))
+
+
+@router.delete("/background/worker")
+def unlink_worker(mgr: WorkspaceManager = Depends(manager)) -> dict:
+    return _worker_call(mgr.worker.unlink)
+
+
+@router.put("/background/worker/choose")
+def choose_worker(body: WorkerChooseBody, mgr: WorkspaceManager = Depends(manager)):
+    return _worker_call(lambda: mgr.worker.choose(body.chosen, body.health_ok))
+
+
+@router.post("/background/worker/sync")
+def sync_worker(mgr: WorkspaceManager = Depends(manager)) -> dict:
+    return _worker_call(mgr.worker.sync)
+
+
+@router.post("/background/worker/pull")
+def pull_worker(mgr: WorkspaceManager = Depends(manager)) -> dict:
+    return {"added": _worker_call(mgr.worker.pull)}
+
+
+@router.post("/background/push/test")
+def test_push(mgr: WorkspaceManager = Depends(manager)) -> dict:
+    from openjarvis.modules.push import PushError
+
+    try:
+        return mgr.push.test()
+    except PushError as exc:
+        raise HTTPException(502, str(exc)) from exc
 
 
 # -- integrations ---------------------------------------------------------------
@@ -822,9 +959,25 @@ def list_integrations(mgr: WorkspaceManager = Depends(manager)) -> dict[str, Any
         "workspace": {"id": ws.id, "name": ws.name, "kind": ws.kind},
         "monitoring": integrations.MONITORING,
         "items": integrations.listing(
-            mgr.runtime(), mgr.personal_store, mgr.executive.calendar()
+            mgr.runtime(),
+            mgr.personal_store,
+            mgr.executive.calendar(),
+            background={
+                "push": mgr.push.settings(),
+                "worker": mgr.worker.status(),
+                "ws": ws.id,
+            },
         ),
     }
+
+
+def _probe_background(mgr: WorkspaceManager, which: str) -> None:
+    """The Check button for phone notifications sends a test; for the worker,
+    one status call. Nothing happens when either isn't set up."""
+    if which == "ntfy" and mgr.push.settings()["enabled"]:
+        mgr.push.test()
+    elif which == "cloud_worker" and mgr.worker.configured():
+        mgr.worker.check()
 
 
 @router.post("/integrations/{cap_id}/check")
@@ -835,7 +988,16 @@ def check_integration(
 
     try:
         return integrations.check(
-            cap_id, mgr.runtime(), mgr.personal_store, mgr.executive.calendar()
+            cap_id,
+            mgr.runtime(),
+            mgr.personal_store,
+            mgr.executive.calendar(),
+            background={
+                "push": mgr.push.settings,
+                "worker": mgr.worker.status,
+                "ws": mgr.active().id,
+                "probe": lambda which: _probe_background(mgr, which),
+            },
         )
     except KeyError:
         raise HTTPException(404, "No such integration.") from None

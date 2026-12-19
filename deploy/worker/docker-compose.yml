@@ -1,0 +1,67 @@
+# ALFRED cloud worker on your own small server.
+#
+#   cp deploy/worker/.env.example deploy/worker/.env   # then fill it in
+#   docker compose -f deploy/worker/docker-compose.yml up -d --build
+#
+# Caddy gets a free HTTPS certificate for WORKER_DOMAIN and is the only thing
+# open to the internet. The worker itself listens only inside Docker.
+# See deploy/worker/README.md.
+
+services:
+  worker:
+    build:
+      context: ../..
+      dockerfile: deploy/worker/Dockerfile
+    restart: unless-stopped
+    environment:
+      # The key that encrypts saved settings and keys on this server.
+      # Make one with: openssl rand -base64 32 | tr '+/' '-_'
+      ALFRED_WORKER_KEY: ${ALFRED_WORKER_KEY:?set ALFRED_WORKER_KEY in deploy/worker/.env}
+    volumes:
+      - worker-data:/data
+    expose:
+      - "8100"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - worker
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      WORKER_DOMAIN: ${WORKER_DOMAIN:?set WORKER_DOMAIN in deploy/worker/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  # Optional: your own ntfy server for phone alerts, instead of ntfy.sh.
+  # Start it with: docker compose --profile ntfy up -d
+  ntfy:
+    image: binwiederhier/ntfy
+    profiles: ["ntfy"]
+    command: serve
+    restart: unless-stopped
+    environment:
+      NTFY_BASE_URL: https://${NTFY_DOMAIN:-ntfy.invalid}
+      NTFY_BEHIND_PROXY: "true"
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      NTFY_AUTH_FILE: /var/lib/ntfy/user.db
+      NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
+    volumes:
+      - ntfy-data:/var/lib/ntfy
+    expose:
+      - "80"
+
+volumes:
+  worker-data:
+  caddy-data:
+  caddy-config:
+  ntfy-data:
