@@ -571,6 +571,7 @@ def markets_status(rt: ModuleRuntime = Depends(runtime)) -> dict[str, Any]:
     return {
         "enabled": rt.markets_active(),
         "has_stock_key": m.has_stock_key(),
+        "has_history_key": m.has_history_key(),
         "move_alert": m.move_alert(),
     }
 
@@ -608,14 +609,14 @@ def markets_add(body: WatchBody, rt: ModuleRuntime = Depends(runtime)) -> dict:
     return {"added": entry, **markets_watchlist(rt)}
 
 
-@router.delete("/markets/watchlist/{symbol}")
+@router.delete("/markets/watchlist/{symbol:path}")
 def markets_remove(symbol: str, rt: ModuleRuntime = Depends(runtime)) -> dict:
     if rt.markets.remove(symbol) is None:
         raise HTTPException(status_code=404, detail="Not on the watchlist.")
     return markets_watchlist(rt)
 
 
-@router.get("/markets/research/{symbol}")
+@router.get("/markets/research/{symbol:path}")
 def markets_research(symbol: str, rt: ModuleRuntime = Depends(runtime)) -> dict:
     return _market_call(lambda: rt.markets.research(symbol))
 
@@ -653,6 +654,122 @@ def markets_settings(
 ) -> dict[str, Any]:
     rt.markets.set_move_alert(body.move_alert)
     return markets_status(rt)
+
+
+@router.put("/markets/history-key")
+def markets_history_key(
+    body: MarketKeyBody, rt: ModuleRuntime = Depends(runtime)
+) -> dict[str, Any]:
+    _market_call(lambda: rt.markets.set_history_key(body.key))
+    return markets_status(rt)
+
+
+@router.get("/markets/research-settings")
+def markets_research_settings(rt: ModuleRuntime = Depends(runtime)) -> dict:
+    return rt.markets.research_settings()
+
+
+class ResearchSettingsBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sec_contact: Optional[str] = Field(default=None, max_length=120)
+    screening: Optional[dict[str, Any]] = None
+
+
+@router.put("/markets/research-settings")
+def markets_set_research_settings(
+    body: ResearchSettingsBody, rt: ModuleRuntime = Depends(runtime)
+) -> dict:
+    return _market_call(
+        lambda: rt.markets.set_research_settings(**body.model_dump(exclude_none=True))
+    )
+
+
+def _markets_on(rt: ModuleRuntime) -> None:
+    if not rt.markets_active():
+        raise HTTPException(409, "Switch the Markets module on first (Modules).")
+
+
+@router.get("/markets/technicals")
+def markets_technicals(
+    symbol: str, days: int = 400, rt: ModuleRuntime = Depends(runtime)
+) -> dict:
+    _markets_on(rt)
+    return _market_call(lambda: rt.markets.technicals(symbol, days))
+
+
+@router.get("/markets/fundamentals")
+def markets_fundamentals(symbol: str, rt: ModuleRuntime = Depends(runtime)) -> dict:
+    _markets_on(rt)
+    return _market_call(lambda: rt.markets.fundamentals(symbol))
+
+
+@router.get("/markets/screen")
+def markets_screen(symbol: str, rt: ModuleRuntime = Depends(runtime)) -> dict:
+    _markets_on(rt)
+    return _market_call(lambda: rt.markets.screen(symbol))
+
+
+@router.post("/markets/report")
+def markets_report(
+    symbol: str, fresh: bool = False, rt: ModuleRuntime = Depends(runtime)
+) -> dict:
+    _markets_on(rt)
+    if fresh:
+        rt.markets.forget()
+    return _market_call(lambda: rt.markets.report(symbol))
+
+
+@router.get("/markets/portfolio")
+def markets_portfolio(rt: ModuleRuntime = Depends(runtime)) -> dict:
+    _markets_on(rt)
+    return _market_call(rt.markets.portfolio)
+
+
+class HoldingBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    symbol: str = Field(min_length=1, max_length=60)
+    quantity: float = Field(gt=0)
+    cost: Optional[float] = Field(default=None, ge=0)
+    kind: str = Field(default="", max_length=10)
+
+
+@router.post("/markets/holdings")
+def markets_add_holding(
+    body: HoldingBody, rt: ModuleRuntime = Depends(runtime)
+) -> dict:
+    _markets_on(rt)
+    _market_call(
+        lambda: rt.markets.add_holding(body.symbol, body.quantity, body.cost, body.kind)
+    )
+    return markets_portfolio(rt)
+
+
+class HoldingsImportBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    csv: str = Field(min_length=1, max_length=200_000)
+
+
+@router.post("/markets/holdings/import")
+def markets_import_holdings(
+    body: HoldingsImportBody, rt: ModuleRuntime = Depends(runtime)
+) -> dict:
+    _markets_on(rt)
+    result = _market_call(lambda: rt.markets.import_holdings(body.csv))
+    return {
+        "problems": result["problems"],
+        "added": len(result["added"]),
+        **markets_portfolio(rt),
+    }
+
+
+@router.delete("/markets/holdings/{holding_id}")
+def markets_remove_holding(
+    holding_id: str, rt: ModuleRuntime = Depends(runtime)
+) -> dict:
+    _markets_on(rt)
+    if not rt.markets.remove_holding(holding_id):
+        raise HTTPException(status_code=404, detail="No such holding.")
+    return markets_portfolio(rt)
 
 
 # -- briefing and alerts (every workspace) -----------------------------------

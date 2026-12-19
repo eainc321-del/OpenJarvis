@@ -14,7 +14,14 @@ import uuid
 from datetime import date, datetime
 from typing import Callable, Optional
 
-from openjarvis.modules.markets.sources import CoinGecko, Finnhub, MarketDataError
+from openjarvis.modules.markets.deep import DeepMixin
+from openjarvis.modules.markets.sources import (
+    CoinGecko,
+    Edgar,
+    Finnhub,
+    MarketDataError,
+    TwelveData,
+)
 
 SECRET_FINNHUB = "finnhub_api_key"
 CACHE_SECONDS = 60
@@ -45,7 +52,7 @@ def _pct(v) -> Optional[float]:
     return None if v is None else round(float(v), 2)
 
 
-class MarketsService:
+class MarketsService(DeepMixin):
     def __init__(
         self,
         modules,  # ModuleStore
@@ -53,11 +60,17 @@ class MarketsService:
         crypto_factory: Callable[[], CoinGecko] = CoinGecko,
         stocks_factory: Callable[[str], Finnhub] = Finnhub,
         clock: Callable[[], datetime] = datetime.now,
+        history_factory: Callable[[str], TwelveData] = TwelveData,
+        edgar_factory: Callable[[str], Edgar] = Edgar,
+        writer: Optional[Callable[[str, str], str]] = None,
     ) -> None:
         self.modules = modules
         self.secrets = secrets
         self.crypto_factory = crypto_factory
         self.stocks_factory = stocks_factory
+        self.history_factory = history_factory
+        self.edgar_factory = edgar_factory
+        self.writer = writer
         self.clock = clock
         self._crypto: Optional[CoinGecko] = None
         self._stocks: Optional[Finnhub] = None
@@ -67,7 +80,7 @@ class MarketsService:
         self._last_coins: dict[str, dict] = {}
         self._lock = threading.RLock()
 
-    # -- settings --------------------------------------------------------------
+    # -- settings --------
 
     def _cfg(self) -> dict:
         return self.modules.get("markets")
@@ -103,7 +116,7 @@ class MarketsService:
                 del self._cache[key]
             self._stocks = None
 
-    # -- clients ---------------------------------------------------------------
+    # -- clients --------
 
     def crypto(self) -> CoinGecko:
         with self._lock:
@@ -134,7 +147,7 @@ class MarketsService:
             self._cache[key] = (now, value)
         return value
 
-    # -- the watchlist -----------------------------------------------------------
+    # -- the watchlist --------
 
     def find(self, text: str) -> Optional[dict]:
         """A watchlist entry by symbol or name."""
@@ -150,8 +163,18 @@ class MarketsService:
         if not text:
             raise ValueError("Which symbol?")
         kind = kind.lower().strip()
-        if kind not in ("", "stock", "crypto"):
-            raise ValueError("Kind is stock or crypto.")
+        if kind not in ("", "stock", "crypto", "fx", "index", "commodity", "etf"):
+            raise ValueError("Kind is stock, crypto, fx, index or commodity.")
+        extra = self.resolve_extra(text, kind)
+        if extra is not None:
+            return extra
+        if kind in ("index", "commodity"):
+            raise ValueError(
+                "ALFRED follows indices and commodities through a fund that tracks "
+                "them: try S&P 500, Nasdaq, Dow, Russell 2000, gold, silver or oil."
+            )
+        if kind == "etf":
+            kind = "stock"
         if kind in ("", "crypto"):
             try:
                 coins = self._cached(
@@ -243,7 +266,7 @@ class MarketsService:
         self.forget()
         return w
 
-    # -- prices ------------------------------------------------------------------
+    # -- prices --------
 
     def quotes(self) -> list[dict]:
         return self._cached("quotes", self._quotes)
@@ -273,6 +296,7 @@ class MarketsService:
                 "change_30d": None,
                 "spark": [],
                 "error": "",
+                "tracks": w.get("tracks", ""),
             }
             if w["kind"] == "crypto":
                 c = by_id.get(w["id"])
@@ -290,6 +314,11 @@ class MarketsService:
                     )
                 else:
                     row["error"] = crypto_error or "No price right now."
+            elif w["kind"] == "fx":
+                try:
+                    row.update(self.fx_quote(w["symbol"]))
+                except MarketDataError as exc:
+                    row["error"] = str(exc)
             else:
                 try:
                     q = self.stocks().quote(w["symbol"])
@@ -302,14 +331,36 @@ class MarketsService:
             rows.append(row)
         return rows
 
-    # -- research ------------------------------------------------------------------
+    # -- research --------
 
     def research(self, text: str) -> dict:
         w = self.find(text) or self.resolve(text)
         key = f"research:{w['kind']}:{w['symbol']}"
         if w["kind"] == "crypto":
             return self._cached(key, lambda: self._crypto_research(w), 600)
-        return self._cached(key, lambda: self._stock_research(w), 600)
+        if w["kind"] == "fx":
+            return self._cached(key, lambda: self._fx_research(w), 600)
+        out = self._cached(key, lambda: self._stock_research(w), 600)
+        if w.get("tracks"):
+            out = {**out, "tracks": w["tracks"]}
+        return out
+
+    def _fx_research(self, w: dict) -> dict:
+        q = self.fx_quote(w["symbol"])
+        return {
+            "symbol": w["symbol"],
+            "kind": "fx",
+            "name": w.get("name") or w["symbol"],
+            "about": f"How many {w['symbol'][4:]} one {w['symbol'][:3]} buys.",
+            "categories": ["Currency"],
+            "homepage": "",
+            "started": None,
+            "facts": {"Rate": q["price"], "Change today %": q["change_day"]},
+            "news": [],
+            "analysts": None,
+            "next_earnings": None,
+            "note": DISCLAIMER,
+        }
 
     def _crypto_research(self, w: dict) -> dict:
         c = self.crypto().coin(w["id"])
@@ -404,17 +455,19 @@ class MarketsService:
                 "Change 52w %": _pct(m.get("52WeekPriceReturnDaily")),
                 "Year to date %": _pct(m.get("yearToDatePriceReturnDaily")),
             },
-            "news": [
-                {
-                    "headline": n.get("headline", ""),
-                    "source": n.get("source", ""),
-                    "url": n.get("url", ""),
-                    "date": date.fromtimestamp(int(n["datetime"])).isoformat()
-                    if n.get("datetime")
-                    else "",
-                }
-                for n in news
-            ],
+            "news": self.labelled_news(
+                [
+                    {
+                        "headline": n.get("headline", ""),
+                        "source": n.get("source", ""),
+                        "url": n.get("url", ""),
+                        "date": date.fromtimestamp(int(n["datetime"])).isoformat()
+                        if n.get("datetime")
+                        else "",
+                    }
+                    for n in news
+                ]
+            ),
             "analysts": {
                 "period": latest.get("period"),
                 "strong_buy": latest.get("strongBuy", 0),
@@ -429,7 +482,7 @@ class MarketsService:
             "note": DISCLAIMER,
         }
 
-    # -- price alerts --------------------------------------------------------------
+    # -- price alerts --------
 
     def add_rule(self, text: str, direction: str, price: float) -> dict:
         w = self.find(text)
@@ -463,7 +516,7 @@ class MarketsService:
         self.modules.update("markets", rules=kept)
         return len(kept) != len(rules)
 
-    # -- words -----------------------------------------------------------------------
+    # -- words --------
 
     def alerts(self) -> list[dict]:
         if not self.watchlist():

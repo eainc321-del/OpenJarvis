@@ -21,7 +21,8 @@ def _obj(props: dict[str, Any], required: list[str] | None = None) -> dict:
 
 _SYMBOL = {
     "type": "string",
-    "description": "Ticker or name, e.g. AAPL, Nvidia, BTC, Solana",
+    "description": "Ticker or name, e.g. AAPL, Nvidia, BTC, Solana, EUR/USD, "
+    "S&P 500, gold",
 }
 
 
@@ -163,12 +164,138 @@ class MarketsSetAlert(_MarketsTool):
         )
 
 
+class MarketsTechnicals(_MarketsTool):
+    name = "markets_technicals"
+    description = (
+        "Price history analysis for a stock, fund, currency pair or coin: 50- "
+        "and 200-day averages, RSI, MACD, volatility, largest fall, 1-year "
+        "range, support and resistance. Describes the past; never a prediction."
+    )
+    parameters = _obj({"symbol": _SYMBOL}, ["symbol"])
+
+    def run(self, symbol: str = "", **_: Any) -> dict:
+        t = self.service.technicals(symbol)
+        return {
+            k: t[k]
+            for k in ("symbol", "name", "tracks", "source", "as_of", "summary", "note")
+        }
+
+
+class MarketsFundamentals(_MarketsTool):
+    name = "markets_fundamentals"
+    description = (
+        "A US company's reported figures from its SEC filings: revenue, profit, "
+        "cash flow, debt, ratios and recent 10-K, 10-Q and 8-K filings with links."
+    )
+    parameters = _obj({"symbol": _SYMBOL}, ["symbol"])
+
+    def run(self, symbol: str = "", **_: Any) -> dict:
+        f = self.service.fundamentals(symbol)
+        if not f.get("available"):
+            return f
+        years = [
+            {
+                k: y.get(k)
+                for k in (
+                    "year_end",
+                    "revenue",
+                    "net_income",
+                    "eps_diluted",
+                    "free_cash_flow",
+                )
+            }
+            for y in f["years"]
+        ]
+        return {
+            "company": f["company"],
+            "years": years,
+            "ratios": f["ratios"],
+            "market_cap": f["market_cap"],
+            "filings": f["filings"][:5],
+            "source": f["source"],
+            "fetched": f["fetched"],
+        }
+
+
+class MarketsScreen(_MarketsTool):
+    name = "markets_sharia_screen"
+    description = (
+        "Run the owner's Sharia screen on a stock: business activity and "
+        "financial ratios against their chosen standard, each test shown. A "
+        "screen, not a ruling."
+    )
+    parameters = _obj({"symbol": _SYMBOL}, ["symbol"])
+
+    def run(self, symbol: str = "", **_: Any) -> dict:
+        return self.service.screen(symbol)
+
+
+class MarketsReport(_MarketsTool):
+    name = "markets_report"
+    description = (
+        "An opportunity report: thesis, bull, neutral and bear cases, risks and "
+        "what's uncertain, written only from dated, sourced facts. Takes up to a "
+        "minute. Research, not advice."
+    )
+    parameters = _obj({"symbol": _SYMBOL}, ["symbol"])
+
+    def run(self, symbol: str = "", **_: Any) -> dict:
+        r = self.service.report(symbol)
+        return {
+            k: r.get(k)
+            for k in (
+                "name",
+                "made",
+                "narrative",
+                "problems",
+                "gaps",
+                "sources",
+                "message",
+                "note",
+            )
+        }
+
+
+class MarketsPortfolio(_MarketsTool):
+    name = "markets_portfolio"
+    description = (
+        "The owner's holdings as they entered them: value, gain since cost, "
+        "weights and concentration. Read-only."
+    )
+
+    def run(self, **_: Any) -> dict:
+        p = self.service.portfolio()
+        return {
+            "holdings": [
+                {
+                    k: r.get(k)
+                    for k in (
+                        "name",
+                        "symbol",
+                        "quantity",
+                        "price",
+                        "value",
+                        "gain_pct",
+                        "weight",
+                    )
+                }
+                for r in p["rows"]
+            ],
+            **{k: p[k] for k in ("total", "gain", "missing", "concentration", "note")},
+        }
+
+
 TOOL_CLASSES = (
     MarketsWatchlist,
     MarketsResearch,
     MarketsAdd,
     MarketsRemove,
     MarketsSetAlert,
+    MarketsTechnicals,
+    MarketsFundamentals,
+    MarketsScreen,
+    MarketsReport,
+    MarketsPortfolio,
 )
 TOOL_NAMES = frozenset(c.name for c in TOOL_CLASSES)
 

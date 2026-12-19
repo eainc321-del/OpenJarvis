@@ -351,6 +351,7 @@ def test_status(api):
     assert api.get(f"{P}/markets/status").json() == {
         "enabled": True,
         "has_stock_key": False,
+        "has_history_key": False,
         "move_alert": 5.0,
     }
 

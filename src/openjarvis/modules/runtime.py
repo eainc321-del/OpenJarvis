@@ -282,7 +282,11 @@ class ModuleRuntime:
                 "never tell the user to buy, sell or hold, never predict prices, "
                 "and present the facts for and against evenly. If asked what to "
                 "do, give the facts and say the decision is theirs. You cannot "
-                "trade."
+                "trade. Indicators (RSI, MACD, averages, support and resistance) "
+                "describe past prices, not the future: say so. Say whether news is "
+                "confirmed, reported or unconfirmed, as the tools label it. A "
+                "Sharia screen is a screen, not a ruling. Indices and commodities "
+                "are followed through funds that track them: name the fund."
             )
         if self.health_active():
             notes.append(
