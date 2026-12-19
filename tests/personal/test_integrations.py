@@ -118,8 +118,7 @@ def test_fresh_personal_workspace_is_honest(api):
     assert got["email"]["status"] == "disconnected"  # Email module off
     assert got["email"]["message"] == "The Email module is off."
     assert got["whatsapp_export"]["status"] == "disconnected"  # module off
-    assert got["youtube"]["status"] == "planned"
-    assert "phase F" in got["youtube"]["message"]
+    assert got["youtube"]["status"] == "disconnected"  # Content module off
     assert got["whatsapp_business"]["message"] == "Planned for later. Not built yet."
     assert got["twelvedata"]["status"] == "disconnected"  # Markets module off
     # Nothing is green before a real call worked.
@@ -175,7 +174,7 @@ def test_shopify_light_in_business_workspace(api, shop):
 
 def test_check_unknown_and_planned(api):
     assert api.post(f"{P}/integrations/nope/check").status_code == 404
-    r = api.post(f"{P}/integrations/youtube/check")
+    r = api.post(f"{P}/integrations/assisted_browsing/check")
     assert r.json()["status"] == "planned"
 
 

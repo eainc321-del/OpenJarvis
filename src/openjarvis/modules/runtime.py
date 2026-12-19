@@ -24,6 +24,9 @@ from openjarvis.modules.approvals import ApprovalQueue
 from openjarvis.modules.comms.service import CommsService
 from openjarvis.modules.comms.tools import TOOL_NAMES as EMAIL_TOOL_NAMES
 from openjarvis.modules.comms.tools import email_tools
+from openjarvis.modules.content.service import ContentService
+from openjarvis.modules.content.tools import TOOL_NAMES as CONTENT_TOOL_NAMES
+from openjarvis.modules.content.tools import content_tools
 from openjarvis.modules.health.service import HealthService
 from openjarvis.modules.health.tools import TOOL_NAMES as HEALTH_TOOL_NAMES
 from openjarvis.modules.health.tools import health_tools
@@ -61,6 +64,7 @@ TOOL_NAMES = (
     | INSIGHT_TOOL_NAMES
     | OPS_TOOL_NAMES
     | WHATSAPP_TOOL_NAMES
+    | CONTENT_TOOL_NAMES
 )
 
 HEALTH_STAYS_LOCAL = (
@@ -83,6 +87,7 @@ class ModuleRuntime:
         comms: Optional[CommsService] = None,
         ops: Optional[OpsService] = None,
         whatsapp: Optional[WhatsAppService] = None,
+        content: Optional[ContentService] = None,
     ) -> None:
         self.workspace = workspace
         self.secrets = secrets
@@ -115,6 +120,10 @@ class ModuleRuntime:
             self.modules.path.parent,
             email_quotes=self._email_quotes,
             stores=self.connected_stores,
+        )
+        # Content: brands, research, scripts, review, calendar (ADR 0019).
+        self.content = content or ContentService(
+            self.modules, secrets, self.modules.path.parent, approvals=self.approvals
         )
         # How the latest model call was routed ("health", "local", "chat", ...),
         # set by the workspace manager from the model router.
@@ -170,6 +179,9 @@ class ModuleRuntime:
             return []
         return self.comms.quotes().get("groups", [])
 
+    def content_active(self) -> bool:
+        return self.on("content")
+
     def whatsapp_active(self) -> bool:
         return self.on("whatsapp")
 
@@ -190,6 +202,7 @@ class ModuleRuntime:
             or self.email_active()
             or self.ops_active()
             or self.whatsapp_active()
+            or self.content_active()
         )
 
     def health_gate(self) -> str:
@@ -220,6 +233,13 @@ class ModuleRuntime:
             out += ops_tools(self.ops)
         if self.whatsapp_active():
             out += whatsapp_tools(self.whatsapp)
+        if self.content_active():
+            out += content_tools(self.content)
+            if not self.store_active() and not self.email_active():
+                out += [
+                    ApprovalsList(self.approvals),
+                    ApprovalsDecide(self.approvals, self.heard),
+                ]
         if self.markets_active():
             out += markets_tools(self.markets)
         if self.health_active():
@@ -311,6 +331,17 @@ class ModuleRuntime:
                 "You can't send WhatsApp messages: whatsapp_draft_reply writes a "
                 "draft the owner copies and sends."
             )
+        if self.content_active():
+            notes.append(
+                "You help with the owner's content using the content_ tools: "
+                "brands, research videos with a transparent score, original "
+                "scripts and a rules check. Quote numbers with the date and place "
+                "they were read; never invent views or trends. Never copy another "
+                "creator's words. For a regulated brand (research peptides) never "
+                "write health claims, diseases, doses, how to take it or personal "
+                "use, and remind the owner a named person reviews each post. You "
+                "cannot post anything."
+            )
         if self.markets_active():
             notes.append(
                 "You keep the user's stock and crypto watchlist. For prices and "
@@ -363,6 +394,11 @@ class ModuleRuntime:
                 out.extend(self.whatsapp.alerts())
             except Exception as exc:  # noqa: BLE001 - a damaged chat file
                 logger.info("WhatsApp alerts unavailable: %s", exc)
+        if self.content_active():
+            try:
+                out.extend(self.content.alerts())
+            except Exception as exc:  # noqa: BLE001
+                logger.info("Content alerts unavailable: %s", exc)
         if self.markets_active():
             try:
                 out.extend(self.markets.alerts())
@@ -398,6 +434,11 @@ class ModuleRuntime:
                 parts.append(self.whatsapp.briefing())
             except Exception as exc:  # noqa: BLE001
                 logger.info("WhatsApp briefing unavailable: %s", exc)
+        if self.content_active():
+            try:
+                parts.append(self.content.briefing())
+            except Exception as exc:  # noqa: BLE001
+                logger.info("Content briefing unavailable: %s", exc)
         if self.markets_active():
             try:
                 parts.append(self.markets.briefing())

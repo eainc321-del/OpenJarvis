@@ -74,10 +74,12 @@ CATALOG: list[ModuleInfo] = [
         "business",
     ),
     ModuleInfo(
-        "social",
-        "Social media",
-        "Plan, make and post content for your accounts.",
-        False,
+        "content",
+        "Content",
+        "Brand profiles, trending YouTube videos, research with a transparent "
+        "score, original scripts, a rules check and named review for regulated "
+        "brands, a library and calendar. ALFRED never posts.",
+        True,
         "any",
     ),
     ModuleInfo(

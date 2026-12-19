@@ -349,9 +349,12 @@ class WorkspaceManager:
                 comms = getattr(rt, "comms", None)
                 if comms is not None and comms.writer is None:
                     comms.writer = self.write
-                chats = getattr(rt, "whatsapp", None)
-                if chats is not None and chats.writer is None:
-                    chats.writer = self.write
+                for svc in (
+                    getattr(rt, "whatsapp", None),
+                    getattr(rt, "content", None),
+                ):
+                    if svc is not None and svc.writer is None:
+                        svc.writer = self.write
                 markets = getattr(rt, "markets", None)
                 if markets is not None and getattr(markets, "writer", 1) is None:
                     markets.writer = self.write

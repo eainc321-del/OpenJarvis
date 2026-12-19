@@ -245,11 +245,25 @@ CATALOGUE: tuple[Capability, ...] = (
         "YouTube",
         "Content",
         "any",
-        reads="Search, video stats, trending",
-        writes="Uploads to your own channel (waits for your yes)",
-        auth="Key or Google sign-in",
-        cost="Free quota",
-        phase="F",
+        reads="Search, video numbers, channel sizes (read-only)",
+        writes="None",
+        auth="Your own free YouTube Data API key",
+        cost="Free (10,000 units a day; a search uses about 102)",
+        notes="ALFRED counts what it uses and stops before the daily limit.",
+    ),
+    Capability(
+        "assisted_browsing",
+        "TikTok Creative Center and Meta Ad Library (assisted browsing)",
+        "Content",
+        "any",
+        reads="Trending sounds, hashtags and ads, read at a human pace in your "
+        "own browser",
+        writes="None",
+        auth="Your own logged-in browser",
+        cost="Free",
+        notes="Not built yet: type in what you find on the Content page; each "
+        "number keeps the date you read it.",
+        phase="later",
     ),
     Capability(
         "instagram_tiktok",
@@ -519,6 +533,25 @@ def status_for(cap: Capability, rt, personal_store=None, calendar=None) -> dict:
             f"message {newest[:10] or 'unknown'}. Exports only: nothing "
             "connects to WhatsApp.",
         }
+    if cap.id == "youtube":
+        content = getattr(rt, "content", None)
+        if content is None or not rt.on("content"):
+            return {
+                "status": DISCONNECTED,
+                "message": "The Content module is off.",
+                "off": True,
+            }
+        st = content.settings()
+        if not st["has_youtube_key"]:
+            return {
+                "status": CONFIG_REQUIRED,
+                "message": "Add a free YouTube Data API key on the Content page.",
+            }
+        out = _from_health("youtube", "Key saved; not called yet.")
+        out["account"] = (
+            f"{st['quota_used']:,} of {st['quota_limit']:,} units used today"
+        )
+        return out
     if cap.id == "meta_ads":
         return {
             "status": CONFIG_REQUIRED,
@@ -603,6 +636,9 @@ def _probe(cap_id: str, rt, calendar=None):
         return cap_id, None if rt.health is None else (lambda: _health_probe(rt.health))
     if cap_id == "ops_api" and getattr(rt, "ops", None) is not None:
         return "ops_api", lambda: rt.ops.snapshot(force=True)
+    if cap_id == "youtube" and getattr(rt, "content", None) is not None:
+        # One unit: read a well-known video's numbers.
+        return "youtube", lambda: rt.content.youtube().videos(["dQw4w9WgXcQ"])
     if cap_id == "email" and getattr(rt, "comms", None) is not None:
         return "email", lambda: rt.comms.sync(force=True)
     if cap_id == "google_calendar" and calendar is not None:

@@ -860,3 +860,7 @@ router.include_router(ops_router)
 from openjarvis.modules.whatsapp.routes import router as whatsapp_router  # noqa: E402
 
 router.include_router(whatsapp_router)
+
+from openjarvis.modules.content.routes import router as content_router  # noqa: E402
+
+router.include_router(content_router)
