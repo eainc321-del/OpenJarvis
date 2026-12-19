@@ -3,35 +3,47 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BellRing, ExternalLink, Info, KeyRound, Mic, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { modulesApi, type AssetKind, type MarketsStatus, type Quote, type Research, type Watchlist } from '../modules/api';
+import { modulesApi, type AddKind, type MarketsStatus, type NewsItem, type Quote, type Research, type Watchlist } from '../modules/api';
+import { PortfolioPanel } from '../markets/PortfolioPanel';
+import { ResearchSettingsPanel } from '../markets/ResearchSettingsPanel';
+import { ChartView, CompanyView, ReportView, ScreenView } from '../markets/ResearchViews';
+import { big, priceText, usd } from '../markets/format';
 import { Segmented } from '../ui/form';
 import { Empty, Page, Panel, errorText } from '../ui/page';
 
-type KindChoice = 'auto' | AssetKind;
+type KindChoice = 'auto' | AddKind;
 
 const KINDS: { id: KindChoice; label: string }[] = [
-  { id: 'auto', label: 'Either' },
-  { id: 'stock', label: 'Stock' },
+  { id: 'auto', label: 'Any' },
+  { id: 'stock', label: 'Stock or fund' },
   { id: 'crypto', label: 'Crypto' },
+  { id: 'fx', label: 'Currency' },
+  { id: 'index', label: 'Index' },
+  { id: 'commodity', label: 'Commodity' },
 ];
+
+type Tab = 'chart' | 'overview' | 'company' | 'sharia' | 'report';
+
+const NEWS_COLOR: Record<string, string> = {
+  confirmed: 'var(--color-success)',
+  reported: 'var(--color-accent)',
+  unconfirmed: 'var(--color-warning)',
+  opinion: 'var(--color-text-tertiary)',
+};
+
+function NewsTag({ n }: { n: NewsItem }) {
+  if (!n.label) return null;
+  const c = NEWS_COLOR[n.label] ?? 'var(--color-text-tertiary)';
+  return (
+    <span className="ml-2 px-1.5 py-px rounded text-[11px] whitespace-nowrap" title={n.why} style={{ border: `1px solid ${c}`, color: c }}>
+      {n.label_text ?? n.label}
+    </span>
+  );
+}
 
 const muted = { color: 'var(--color-text-tertiary)' };
 const soft = { color: 'var(--color-text-secondary)' };
 const line = { borderTop: '1px solid var(--color-border-subtle)' };
-
-function usd(v: number | null | undefined): string {
-  if (v === null || v === undefined) return '—';
-  if (Math.abs(v) >= 1) return `$${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  return `$${v.toPrecision(4)}`;
-}
-
-function big(v: number): string {
-  const a = Math.abs(v);
-  if (a >= 1e12) return `$${(v / 1e12).toFixed(2)}T`;
-  if (a >= 1e9) return `$${(v / 1e9).toFixed(2)}B`;
-  if (a >= 1e6) return `$${(v / 1e6).toFixed(2)}M`;
-  return usd(v);
-}
 
 function Change({ v }: { v: number | null }) {
   if (v === null || v === undefined) return <span style={muted}>—</span>;
@@ -104,14 +116,22 @@ function KeySetup({ onSaved }: { onSaved: (s: MarketsStatus) => void }) {
   );
 }
 
-function ResearchPanel({ symbol, onClose }: { symbol: string; onClose: () => void }) {
+function ResearchPanel({ symbol, kind, onClose, onSettings }: { symbol: string; kind: string; onClose: () => void; onSettings: () => void }) {
   const [r, setR] = useState<Research | null>(null);
   const [error, setError] = useState('');
+  const [tab, setTab] = useState<Tab>('chart');
   useEffect(() => {
     setR(null);
     setError('');
     modulesApi.research(symbol).then(setR).catch((e) => setError(errorText(e)));
   }, [symbol]);
+  const tabs: { id: Tab; label: string }[] = [
+    { id: 'chart', label: 'Chart' },
+    { id: 'overview', label: 'Overview & news' },
+    ...(kind === 'stock' ? [{ id: 'company' as Tab, label: 'Company accounts' }] : []),
+    ...(kind !== 'fx' ? [{ id: 'sharia' as Tab, label: 'Sharia screen' }] : []),
+    { id: 'report', label: 'Report' },
+  ];
   const a = r?.analysts;
   const total = a ? a.strong_buy + a.buy + a.hold + a.sell + a.strong_sell : 0;
   return (
@@ -120,9 +140,14 @@ function ResearchPanel({ symbol, onClose }: { symbol: string; onClose: () => voi
       title={<span className="inline-flex items-center gap-2"><Search size={16} style={{ color: 'var(--color-accent)' }} /> {r ? `${r.name} (${r.symbol})` : `Researching ${symbol}…`}</span>}
       aside={<button type="button" className="jos-btn" aria-label="Close research" onClick={onClose}><X size={16} /></button>}
     >
-      {error && <p className="text-[14px]" style={{ color: 'var(--color-error)' }}>{error}</p>}
-      {!r && !error && <Empty>Loading…</Empty>}
-      {r && (
+      <div className="mb-4 overflow-x-auto"><Segmented<Tab> value={tab} options={tabs} onChange={setTab} /></div>
+      {tab === 'chart' && <ChartView symbol={symbol} kind={kind} />}
+      {tab === 'company' && <CompanyView symbol={symbol} />}
+      {tab === 'sharia' && <ScreenView symbol={symbol} onSettings={onSettings} />}
+      {tab === 'report' && <ReportView symbol={symbol} />}
+      {tab === 'overview' && error && <p className="text-[14px]" style={{ color: 'var(--color-error)' }}>{error}</p>}
+      {tab === 'overview' && !r && !error && <Empty>Loading…</Empty>}
+      {tab === 'overview' && r && (
         <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
           <div className="min-w-0">
             {r.about && <p className="text-[14px]" style={soft}>{r.about}</p>}
@@ -167,11 +192,12 @@ function ResearchPanel({ symbol, onClose }: { symbol: string; onClose: () => voi
             {r.news.length > 0 && (
               <div>
                 <div className="jos-label">News this week</div>
+                <p className="text-[12px]" style={muted}>Confirmed: the company or the SEC said it. Reported: a major outlet. Unconfirmed: hedged or one source.</p>
                 <ul className="mt-1">
                   {r.news.map((n) => (
                     <li key={n.url} className="py-2" style={line}>
                       <a href={n.url} target="_blank" rel="noreferrer" className="text-[14px] hover:underline" style={{ color: 'var(--color-text)' }}>{n.headline}</a>
-                      <div className="text-[12px]" style={muted}>{n.source} · {n.date}</div>
+                      <div className="text-[12px]" style={muted}>{n.source} · {n.date}<NewsTag n={n} /></div>
                     </li>
                   ))}
                 </ul>
@@ -193,7 +219,7 @@ export function MarketsPage() {
   const [adding, setAdding] = useState('');
   const [kind, setKind] = useState<KindChoice>('auto');
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<{ symbol: string; kind: string } | null>(null);
   const [rule, setRule] = useState({ symbol: '', direction: 'above' as 'above' | 'below', price: '' });
   const [briefAt, setBriefAt] = useState<string | null>(null);
 
@@ -236,7 +262,7 @@ export function MarketsPage() {
   const remove = async (q: Quote) => {
     try {
       setData(await modulesApi.unwatch(q.symbol));
-      if (open === q.symbol) setOpen(null);
+      if (open?.symbol === q.symbol) setOpen(null);
     } catch (e) {
       toast.error(errorText(e));
     }
@@ -298,7 +324,7 @@ export function MarketsPage() {
       wide
       label="Personal"
       title="Markets"
-      intro="Your stocks and crypto at a glance, with research and alerts. Alfred can look things up and explain them; he doesn't trade or tell you what to buy."
+      intro="Your stocks, funds, crypto and currencies at a glance, with charts, company accounts, research and alerts. Alfred can look things up and explain them; he doesn't trade or tell you what to buy."
       actions={
         <button type="button" className="jos-btn" aria-label="Refresh" title="Refresh" onClick={() => void load()} disabled={loading}>
           <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
@@ -320,7 +346,7 @@ export function MarketsPage() {
         aside={
           <form className="flex items-center gap-2 flex-wrap justify-end" onSubmit={(e) => { e.preventDefault(); void add(); }}>
             <Segmented<KindChoice> value={kind} options={KINDS} onChange={setKind} />
-            <input className="jos-input h-9 w-48" placeholder="AAPL, Bitcoin, SOL…" value={adding} onChange={(e) => setAdding(e.target.value)} aria-label="Add to watchlist" />
+            <input className="jos-input h-9 w-48" placeholder="AAPL, Bitcoin, EUR/USD, gold…" value={adding} onChange={(e) => setAdding(e.target.value)} aria-label="Add to watchlist" />
             <button type="submit" className="jos-btn jos-btn-primary h-9" disabled={busy || !adding.trim()}>{busy ? 'Adding…' : 'Add'}</button>
           </form>
         }
@@ -343,34 +369,45 @@ export function MarketsPage() {
               </thead>
               <tbody>
                 {items.map((q) => (
-                  <tr key={`${q.kind}:${q.symbol}`} style={{ ...line, background: open === q.symbol ? 'rgba(128,220,232,0.05)' : undefined }}>
+                  <tr key={`${q.kind}:${q.symbol}`} style={{ ...line, background: open?.symbol === q.symbol ? 'rgba(128,220,232,0.05)' : undefined }}>
                     <td className="py-2.5 pr-3">
-                      <button type="button" className="text-left cursor-pointer" onClick={() => setOpen(open === q.symbol ? null : q.symbol)} title="Research">
+                      <button type="button" className="text-left cursor-pointer" onClick={() => setOpen(open?.symbol === q.symbol ? null : { symbol: q.symbol, kind: q.kind })} title="Research">
                         <span className="jos-mono" style={{ color: 'var(--color-text)' }}>{q.symbol}</span>
                         <span className="ml-2" style={soft}>{q.name !== q.symbol ? q.name : ''}</span>
-                        <span className="ml-2 text-[11px] uppercase tracking-wider" style={muted}>{q.kind}</span>
+                        <span className="ml-2 text-[11px] uppercase tracking-wider" style={muted}>{q.kind === 'fx' ? 'currency' : q.kind}</span>
+                        {q.tracks && <span className="block text-[12px]" style={muted}>Fund that tracks {q.tracks}</span>}
                       </button>
                       {q.error && <div className="text-[12px]" style={{ color: 'var(--color-warning)' }}>{q.error}</div>}
                     </td>
-                    <td className="py-2.5 px-3 text-right jos-mono" style={{ color: 'var(--color-text)' }}>{usd(q.price)}</td>
+                    <td className="py-2.5 px-3 text-right jos-mono" style={{ color: 'var(--color-text)' }}>{q.kind === 'fx' ? (q.price === null ? '—' : priceText(q.price)) : usd(q.price)}</td>
                     <td className="py-2.5 px-3 text-right jos-mono"><Change v={q.change_day} /></td>
                     <td className="py-2.5 px-3 text-right jos-mono"><Change v={q.change_7d} /></td>
                     <td className="py-2.5 px-3 text-right jos-mono"><Change v={q.change_30d} /></td>
                     <td className="py-2.5 px-3"><Spark points={q.spark} /></td>
                     <td className="py-2.5 pl-3 text-right whitespace-nowrap">
-                      <button type="button" className="jos-btn h-8 px-2.5" onClick={() => setOpen(q.symbol)} aria-label={`Research ${q.symbol}`}><Search size={14} /></button>
+                      <button type="button" className="jos-btn h-8 px-2.5" onClick={() => setOpen({ symbol: q.symbol, kind: q.kind })} aria-label={`Research ${q.symbol}`}><Search size={14} /></button>
                       <button type="button" className="jos-btn h-8 px-2.5 ml-1" onClick={() => void remove(q)} aria-label={`Remove ${q.symbol}`}><Trash2 size={14} /></button>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <p className="mt-2 text-[12px]" style={muted}>Crypto from CoinGecko, stocks from Finnhub. Updates every minute while this page is open. Week sparkline for crypto.</p>
+            <p className="mt-2 text-[12px]" style={muted}>Crypto from CoinGecko, stocks from Finnhub, currencies from Twelve Data. Indices and commodities are followed through a fund that tracks them. Updates every minute while this page is open. Click a name for its chart and research.</p>
           </div>
         )}
       </Panel>
 
-      {open && <ResearchPanel symbol={open} onClose={() => setOpen(null)} />}
+      {open && (
+        <ResearchPanel
+          key={open.symbol}
+          symbol={open.symbol}
+          kind={open.kind}
+          onClose={() => setOpen(null)}
+          onSettings={() => document.getElementById('research-settings')?.scrollIntoView({ behavior: 'smooth' })}
+        />
+      )}
+
+      <PortfolioPanel />
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <Panel title={<span className="inline-flex items-center gap-2"><BellRing size={16} style={{ color: 'var(--color-accent)' }} /> Price alerts</span>}>
@@ -431,6 +468,9 @@ export function MarketsPage() {
             <li>“Why is Solana down today?”</li>
             <li>“Let me know if Bitcoin goes below 40,000.”</li>
             <li>“Add Apple to my watchlist.”</li>
+            <li>“Write me a report on Microsoft.”</li>
+            <li>“What's Apple's RSI? Does it pass my Sharia screen?”</li>
+            <li>“How's my portfolio split?”</li>
           </ul>
           <p className="mt-3 text-[13px]" style={muted}>Your biggest movers are part of the morning briefing.</p>
           {briefAt !== null && (
@@ -450,6 +490,8 @@ export function MarketsPage() {
           )}
         </Panel>
       </div>
+
+      <ResearchSettingsPanel id="research-settings" status={status} onStatus={setStatus} />
     </Page>
   );
 }

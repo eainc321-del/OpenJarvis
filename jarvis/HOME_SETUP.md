@@ -55,7 +55,14 @@ If it says "the app and the store must be in the same Shopify organization", cre
 4. Add what you follow: type "AAPL", "Bitcoin" or "SOL" and click **Add**, or tell Alfred "add Nvidia to my watchlist".
 5. Optional: add price alerts ("let me know if Bitcoin goes below 40,000"), and set how big a daily move should pop up (5% to start).
 
-Try: "How's my watchlist doing?", "Tell me about Nvidia: what are analysts saying?", "Why is Solana down today?"
+6. **Charts for stocks, funds and currencies (free):** sign up at **twelvedata.com/register** (the free plan is for personal use), copy the API key, and paste it in **Markets → Research settings**. Crypto charts work without it.
+7. **Company accounts (free):** in **Research settings**, enter the contact email the SEC asks programs to give. It's sent only to sec.gov.
+8. Optional: **Sharia screening.** Switch it on in Research settings, pick a standard (AAOIFI, DJIM or MSCI) and change any limit you want. Each test is shown with its figures.
+9. Optional: **Portfolio.** Type in what you hold, or import a CSV with a symbol column and a quantity column (cost per unit optional). Alfred adds prices; he can't buy or sell anything.
+
+Click a name on the watchlist for its chart (3 months to 5 years, with 50- and 200-day averages, RSI and MACD), company accounts, Sharia screen, labelled news, and a written report with its sources. Indices and commodities are followed through a fund that tracks them: "S&P 500" becomes SPY, "gold" becomes GLD.
+
+Try: "How's my watchlist doing?", "Tell me about Nvidia: what are analysts saying?", "Why is Solana down today?", "Write me a report on Microsoft", "What's Apple's RSI?", "Does it pass my Sharia screen?", "How's my portfolio split?"
 
 It's research only: Alfred won't trade, and he won't tell you what to buy or sell.
 
@@ -160,7 +167,7 @@ The first "Hey Alfred" each day starts with your store briefing.
 
 ## Where your keys are kept
 
-On Windows, your keys (Anthropic, ElevenLabs, Shopify, Finnhub, LibreLinkUp, email app passwords, the Operations key) are kept in **Windows Credential Manager**, not in a plain file. You can see them in **Control Panel → Credential Manager → Windows Credentials**, listed as `ALFRED/...`. Each workspace has its own. **Settings → Workspaces** shows where each workspace's keys are kept.
+On Windows, your keys (Anthropic, ElevenLabs, Shopify, Finnhub, Twelve Data, LibreLinkUp, email app passwords, the Operations key) are kept in **Windows Credential Manager**, not in a plain file. You can see them in **Control Panel → Credential Manager → Windows Credentials**, listed as `ALFRED/...`. Each workspace has its own. **Settings → Workspaces** shows where each workspace's keys are kept.
 
 ## If something's wrong
 

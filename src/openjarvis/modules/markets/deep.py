@@ -638,6 +638,14 @@ class DeepMixin:
         w = self.resolve_extra(text, kind) or self.resolve(
             text, kind if kind in ("stock", "crypto") else ""
         )  # type: ignore[attr-defined]
+        known = self.find(w["symbol"])  # type: ignore[attr-defined]
+        if known and known.get("name"):
+            w = {**w, "name": known["name"]}
+        elif w["kind"] == "stock" and not w.get("name") and self.has_stock_key():  # type: ignore[attr-defined]
+            try:
+                w = {**w, "name": self.stocks().profile(w["symbol"]).get("name", "")}  # type: ignore[attr-defined]
+            except MarketDataError:
+                pass
         h = {
             "id": uuid.uuid4().hex[:8],
             "symbol": w["symbol"],

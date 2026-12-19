@@ -180,10 +180,13 @@ export interface Alert {
 export interface MarketsStatus {
   enabled: boolean;
   has_stock_key: boolean;
+  has_history_key: boolean;
   move_alert: number;
 }
 
-export type AssetKind = 'stock' | 'crypto';
+export type AssetKind = 'stock' | 'crypto' | 'fx';
+/** What can be typed when adding: index and commodity map to a fund that tracks them. */
+export type AddKind = AssetKind | 'index' | 'commodity' | 'etf';
 
 export interface Quote {
   symbol: string;
@@ -197,6 +200,8 @@ export interface Quote {
   spark: number[];
   error: string;
   rank?: number | null;
+  /** For an index or commodity followed through a fund: what the fund tracks. */
+  tracks?: string;
 }
 
 export interface PriceRule {
@@ -217,9 +222,205 @@ export interface Research {
   homepage: string;
   started: string | null;
   facts: Record<string, number | null>;
-  news: { headline: string; source: string; url: string; date: string }[];
+  news: NewsItem[];
   analysts: { period: string; strong_buy: number; buy: number; hold: number; sell: number; strong_sell: number } | null;
   next_earnings: string | null;
+  note: string;
+}
+
+export type NewsLabel = 'confirmed' | 'reported' | 'unconfirmed' | 'opinion';
+
+export interface NewsItem {
+  headline: string;
+  source: string;
+  url: string;
+  date: string;
+  label?: NewsLabel;
+  label_text?: string;
+  why?: string;
+}
+
+export interface Level {
+  price: number;
+  touches: number;
+}
+
+export interface TechSummary {
+  price: number | null;
+  sma50: number | null;
+  sma200: number | null;
+  above_sma50: boolean | null;
+  above_sma200: boolean | null;
+  golden_cross: boolean | null;
+  rsi14: number | null;
+  rsi_zone: string | null;
+  macd: number | null;
+  macd_signal: number | null;
+  macd_above_signal: boolean | null;
+  volatility30: number | null;
+  atr14: number | null;
+  max_drawdown_1y: number | null;
+  high_1y: number | null;
+  low_1y: number | null;
+  change_1m: number | null;
+  change_3m: number | null;
+  change_1y: number | null;
+  support: Level[];
+  resistance: Level[];
+}
+
+type Num = (number | null)[];
+
+export interface Technicals {
+  symbol: string;
+  kind: AssetKind;
+  name: string;
+  tracks: string;
+  source: string;
+  as_of: string | null;
+  has_ohlc: boolean;
+  summary: TechSummary;
+  series: {
+    dates: string[];
+    open: Num;
+    high: Num;
+    low: Num;
+    close: number[];
+    volume: Num;
+    sma50: Num;
+    sma200: Num;
+    ema20: Num;
+    rsi: Num;
+    macd: Num;
+    macd_signal: Num;
+    macd_hist: Num;
+  };
+  note: string;
+}
+
+export interface FiledFrom {
+  form?: string;
+  filed?: string;
+  end?: string;
+  concept?: string;
+}
+
+export interface FiscalYear {
+  year_end: string;
+  revenue?: number | null;
+  net_income?: number | null;
+  operating_income?: number | null;
+  eps_diluted?: number | null;
+  operating_cash_flow?: number | null;
+  capex?: number | null;
+  free_cash_flow?: number | null;
+  interest_income?: number | null;
+  sources: Record<string, FiledFrom>;
+}
+
+export interface Filing {
+  form: string;
+  filed: string;
+  period: string;
+  items: string;
+  url: string;
+}
+
+export type Fundamentals =
+  | { symbol: string; available: false; message: string }
+  | {
+      symbol: string;
+      available: true;
+      cik: string;
+      company: { name: string; sic: string; industry: string; fiscal_year_end: string; exchanges: string[] };
+      years: FiscalYear[];
+      balance: Record<string, number | null> & { sources: Record<string, FiledFrom> };
+      shares: { value: number; source: FiledFrom } | null;
+      price: number | null;
+      market_cap: number | null;
+      ratios: Record<string, number | null>;
+      filings: Filing[];
+      source: string;
+      fetched: string;
+    };
+
+export type ScreenResult = 'pass' | 'fail' | "can't tell" | 'not used';
+
+export interface ScreenSettings {
+  enabled: boolean;
+  standard: string;
+  exclude: string[];
+  divide_by: 'market_cap' | 'assets';
+  debt: number | null;
+  cash: number | null;
+  receivables: number | null;
+  impure_income: number | null;
+}
+
+export interface Screen {
+  symbol: string;
+  overall: 'pass' | 'fail' | "can't tell" | 'not screened';
+  tests: { name: string; result: ScreenResult; value: number | string | null; limit: number | null; how: string }[];
+  settings: ScreenSettings;
+  note: string;
+  as_of?: string | null;
+  source?: string;
+}
+
+export interface ResearchSettings {
+  sec_contact: string;
+  screening: ScreenSettings;
+  standards: Record<string, { name: string; about: string }>;
+  exclusions: Record<string, string>;
+}
+
+export interface ReportFact {
+  fact: string;
+  value: string | number | boolean;
+  source: string;
+  date: string | null;
+}
+
+export interface Report {
+  symbol: string;
+  kind: AssetKind;
+  name: string;
+  made: string;
+  facts: ReportFact[];
+  gaps: string[];
+  sources: { name: string; date: string | null }[];
+  narrative: { thesis: string; bull: string[]; neutral: string[]; bear: string[]; risks: string[]; uncertainty: string } | null;
+  /** Numbers in the writing that aren't in the facts. */
+  problems: { text: string; why: string }[];
+  note: string;
+  message?: string;
+}
+
+export interface HoldingRow {
+  id: string;
+  symbol: string;
+  kind: AssetKind;
+  name: string;
+  quantity: number;
+  cost: number | null;
+  price: number | null;
+  change_day: number | null;
+  value: number | null;
+  basis: number | null;
+  gain: number | null;
+  gain_pct: number | null;
+  weight: number | null;
+  error: string;
+}
+
+export interface Portfolio {
+  rows: HoldingRow[];
+  total: number | null;
+  missing: string[];
+  gain: number | null;
+  basis: number | null;
+  concentration: string[];
+  by_kind: Record<string, number>;
   note: string;
 }
 
@@ -329,12 +530,25 @@ export const modulesApi = {
   marketsStatus: () => call<MarketsStatus>('/markets/status'),
   setStockKey: (key: string) => call<MarketsStatus>('/markets/key', 'PUT', { key }),
   watchlist: () => call<Watchlist>('/markets/watchlist'),
-  watch: (symbol: string, kind: AssetKind | '' = '') => call<Watchlist & { added: Quote }>('/markets/watchlist', 'POST', { symbol, kind }),
+  watch: (symbol: string, kind: AddKind | '' = '') => call<Watchlist & { added: Quote }>('/markets/watchlist', 'POST', { symbol, kind }),
   unwatch: (symbol: string) => call<Watchlist>(`/markets/watchlist/${encodeURIComponent(symbol)}`, 'DELETE'),
   research: (symbol: string) => call<Research>(`/markets/research/${encodeURIComponent(symbol)}`),
   addRule: (symbol: string, direction: 'above' | 'below', price: number) => call<{ rules: PriceRule[] }>('/markets/rules', 'POST', { symbol, direction, price }),
   removeRule: (id: string) => call<{ rules: PriceRule[] }>(`/markets/rules/${id}`, 'DELETE'),
   marketsSettings: (move_alert: number) => call<MarketsStatus>('/markets/settings', 'PUT', { move_alert }),
+  setHistoryKey: (key: string) => call<MarketsStatus>('/markets/history-key', 'PUT', { key }),
+  researchSettings: () => call<ResearchSettings>('/markets/research-settings'),
+  setResearchSettings: (body: { sec_contact?: string; screening?: Partial<ScreenSettings> }) =>
+    call<ResearchSettings>('/markets/research-settings', 'PUT', body),
+  technicals: (symbol: string, days = 400) => call<Technicals>(`/markets/technicals?symbol=${encodeURIComponent(symbol)}&days=${days}`),
+  fundamentals: (symbol: string) => call<Fundamentals>(`/markets/fundamentals?symbol=${encodeURIComponent(symbol)}`),
+  screen: (symbol: string) => call<Screen>(`/markets/screen?symbol=${encodeURIComponent(symbol)}`),
+  report: (symbol: string, fresh = false) => call<Report>(`/markets/report?symbol=${encodeURIComponent(symbol)}&fresh=${fresh}`, 'POST'),
+  portfolio: () => call<Portfolio>('/markets/portfolio'),
+  addHolding: (symbol: string, quantity: number, cost: number | null, kind = '') =>
+    call<Portfolio>('/markets/holdings', 'POST', { symbol, quantity, cost, kind }),
+  importHoldings: (csv: string) => call<Portfolio & { added: number; problems: string[] }>('/markets/holdings/import', 'POST', { csv }),
+  removeHolding: (id: string) => call<Portfolio>(`/markets/holdings/${encodeURIComponent(id)}`, 'DELETE'),
   alerts: (onlyNew: boolean) => call<{ alerts: Alert[] }>(`/alerts?only_new=${onlyNew}`),
   modify: (id: string, changes: Record<string, string | number>) => call<Approval>(`/approvals/${id}/modify`, 'POST', { changes }),
   postpone: (id: string, until: number) => call<Approval>(`/approvals/${id}/postpone`, 'POST', { until }),

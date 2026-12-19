@@ -17,7 +17,8 @@ from openjarvis.modules.workspaces import WorkspaceManager
 from openjarvis.personal.routes import router
 from openjarvis.personal.store import PersonalStore
 from openjarvis.tools._stubs import ToolExecutor
-from tests.personal.fake_markets import GOOD_KEY, FakeMarkets
+from tests.personal.fake_markets import GOOD_KEY
+from tests.personal.fake_markets_deep import HISTORY_KEY, FakeDeep
 from tests.personal.fake_shopify import FakeShop, client_factory
 
 P = "/v1/personal"
@@ -35,7 +36,7 @@ def clean_health(monkeypatch):
 
 @pytest.fixture
 def fake():
-    return FakeMarkets()
+    return FakeDeep()
 
 
 @pytest.fixture
@@ -58,6 +59,8 @@ def api(tmp_path, fake, shop):
                 keys,
                 crypto_factory=fake.crypto_factory(),
                 stocks_factory=fake.stocks_factory(),
+                history_factory=fake.history_factory(),
+                edgar_factory=fake.edgar_factory(),
             ),
             workspace=ws,
         )
@@ -114,8 +117,9 @@ def test_fresh_personal_workspace_is_honest(api):
     assert got["librelinkup"]["message"] == "The Health module is off."
     assert got["email"]["status"] == "disconnected"  # Email module off
     assert got["email"]["message"] == "The Email module is off."
-    assert got["market_candles"]["status"] == "planned"
-    assert "phase E" in got["market_candles"]["message"]
+    assert got["whatsapp_export"]["status"] == "planned"
+    assert "phase F" in got["whatsapp_export"]["message"]
+    assert got["twelvedata"]["status"] == "disconnected"  # Markets module off
     # Nothing is green before a real call worked.
     assert not [i for i in got.values() if i["status"] == "connected"]
     assert "while ALFRED runs" in api.get(f"{P}/integrations").json()["monitoring"]
@@ -169,7 +173,7 @@ def test_shopify_light_in_business_workspace(api, shop):
 
 def test_check_unknown_and_planned(api):
     assert api.post(f"{P}/integrations/nope/check").status_code == 404
-    r = api.post(f"{P}/integrations/market_candles/check")
+    r = api.post(f"{P}/integrations/whatsapp_export/check")
     assert r.json()["status"] == "planned"
 
 
@@ -177,3 +181,29 @@ def test_keys_never_in_listing(api):
     api.put(f"{P}/modules/markets", json={"enabled": True})
     api.put(f"{P}/markets/key", json={"key": GOOD_KEY})
     assert GOOD_KEY not in api.get(f"{P}/integrations").text
+
+
+def test_history_and_filings_lights(api):
+    api.put(f"{P}/modules/markets", json={"enabled": True})
+    got = items(api)
+    assert got["twelvedata"]["status"] == "config_required"
+    assert got["sec_edgar"]["status"] == "config_required"
+    assert "contact email" in got["sec_edgar"]["message"]
+    api.put(f"{P}/markets/history-key", json={"key": HISTORY_KEY})
+    api.put(f"{P}/markets/research-settings", json={"sec_contact": "owner@example.com"})
+    assert (
+        api.post(f"{P}/integrations/twelvedata/check").json()["status"] == "connected"
+    )
+    assert api.post(f"{P}/integrations/sec_edgar/check").json()["status"] == "connected"
+    assert HISTORY_KEY not in api.get(f"{P}/integrations").text
+
+
+def test_twelve_data_refusal_inside_an_ok_answer_is_not_green(api, fake):
+    import httpx
+
+    from openjarvis.modules.markets.sources import MarketDataError, TwelveData
+
+    bad = TwelveData("wrong-" + "key", transport=httpx.MockTransport(fake.handler))
+    with pytest.raises(MarketDataError, match="didn't accept"):
+        bad.series("AAPL", 2)
+    assert HEALTH.get("twelve data").status == "auth_required"

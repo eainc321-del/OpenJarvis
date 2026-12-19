@@ -92,3 +92,7 @@ Keep this list current. It is the checklist for every upstream merge.
 | `frontend/src/App.tsx` | Routes `/email`, `/ops` | D |
 | `tests/personal/test_integrations.py` | Gmail is no longer "planned" (the Email module, `email`); the planned example is now `market_candles` | D |
 | `tests/personal/test_store_module.py` | Store insight tools join the expected tool set | D |
+| `src/openjarvis/modules/workspaces.py` | Gives the Markets service the workspace's model writer (reports), as for Email | E |
+| `src/openjarvis/modules/runtime.py` | Markets prompt note: indicators describe the past, news labels, a screen is not a ruling, funds named for indices | E |
+| `src/openjarvis/modules/routes.py` | Markets routes for history key, research settings, technicals, fundamentals, screen, report, portfolio and holdings; symbols may contain `/` | E |
+| `src/openjarvis/modules/integrations.py`, `tests/personal/test_integrations.py` | Twelve Data and SEC EDGAR lights replace the planned `market_candles`; the planned example is now `whatsapp_export` | E |

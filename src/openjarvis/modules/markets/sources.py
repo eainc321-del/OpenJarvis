@@ -204,12 +204,18 @@ class TwelveData:
         self._headers = {"Authorization": f"apikey {api_key}"}
 
     def _get(self, path: str, **params: Any) -> Any:
+        from openjarvis.modules.integrations import HEALTH
+
         data = _get(self._http, TWELVE + path, params, self._headers, "Twelve Data")
         if isinstance(data, dict) and data.get("status") == "error":
+            # Twelve Data reports errors inside a normal answer: record the
+            # real outcome so the Integrations light isn't green on a bad key.
             code = int(data.get("code") or 0)
             if code in (401, 403):
+                HEALTH.failed("twelve data", "Twelve Data didn't accept the key.")
                 raise MarketDataError("Twelve Data didn't accept the key.")
             if code == 429:
+                HEALTH.failed("twelve data", "Too many requests (free limit).")
                 raise MarketDataError(
                     "Twelve Data's free limit was reached (8 a minute, 800 a day); "
                     "try again in a minute."

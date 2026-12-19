@@ -51,7 +51,7 @@ Hard lines that hold in every phase:
 
 ## 2. Where we are today
 
-Status after Phase D (branch `claude/tender-davinci-3kbs1l`, ADRs 0013 to 0017). Three labels are used throughout:
+Status after Phase E (branch `claude/tender-davinci-3kbs1l`, ADRs 0013 to 0018). Three labels are used throughout:
 - **Built:** works end to end and is tested.
 - **Demo:** visual or sample behaviour, not connected to real data.
 - **Planned:** not started.
@@ -73,6 +73,9 @@ Status after Phase D (branch `claude/tender-davinci-3kbs1l`, ADRs 0013 to 0017).
 | Modules switchboard, approvals inbox, alerts, daily briefing pop-up | Built | ADR 0011. |
 | E-commerce: Shopify stores | Built | Sales, orders to ship, returns, stock, margins; price, stock, discount and fulfilment changes through approvals; approve by voice. |
 | Markets: watchlist, research, alerts | Built | ADR 0012. Crypto (CoinGecko, no key), stocks (Finnhub free key). Research only. |
+| Markets: charts and indicators; funds, indices, commodities, currencies | Built, needs setup | Phase E, ADR 0018. Daily candles from Twelve Data (free key) and CoinGecko; SMA/EMA, RSI, MACD, volatility, turning points, checked against pandas. Indices and commodities through tracking funds, named as such. |
+| Markets: company accounts, labelled news, Sharia screen, reports | Built, needs setup | Phase E, ADR 0018. SEC EDGAR (contact email). Screen criteria are the owner's and shown in full. Reports keep every fact's source and date; unmatched numbers are flagged. |
+| Markets: read-only portfolio | Built | Phase E, ADR 0018. Entered by hand or CSV; priced by ALFRED; no broker or exchange connection. Exchange read-only keys planned (needs a choice of exchange). |
 | Glucose, fitness log | Built, needs setup | Phase C, ADR 0015. Read-only: LibreLinkUp follower login, optional Nightscout, LibreView CSV import. Time in range, GMI, CV, patterns, training correlation, logs, reports, backup alerts. Encrypted at rest; health questions use a local model by default; no dose advice. |
 | Email: sort, waiting/overdue, summaries, order-matched drafts, draft check, automation levels, supplier quotes | Built, needs setup | Phase D, ADR 0016. App password (IMAP/SMTP), read-only, encrypted at rest; sending only through approvals (level 3 only for checked delivery updates). |
 | Several stores, net profit, comparison, payouts, opportunities | Built, needs setup | Phase D, ADR 0016. Ad spend entered by hand; "incomplete" when a cost is missing. Meta/TikTok ad APIs planned. |
@@ -89,7 +92,7 @@ Status after Phase D (branch `claude/tender-davinci-3kbs1l`, ADRs 0013 to 0017).
 | Multi-user workspaces on one server | Planned | Phase H (see section 5). Workspaces inside one install are built (Phase A). |
 | Windows installer and shareable zip | Built | `scripts/windows/`, `jarvis/HOME_SETUP.md`. |
 
-Test baseline: 917 Python tests in the personal, server and analytics suites, 190 frontend tests, plus the upstream suite (10,239 at Phase 0, see `jarvis/BASELINE.md`).
+Test baseline: 951 Python tests in the personal, server and analytics suites, 196 frontend tests, plus the upstream suite (10,239 at Phase 0, see `jarvis/BASELINE.md`).
 
 ---
 
@@ -439,8 +442,8 @@ Each phase ends with a report to the owner (section 12) and waits for approval b
 | 3 | Glucose units and target range (default 3.9–10.0 mmol/L) | Phase C | Confirm with your diabetes team |
 | 4 | Accept that LibreLinkUp is unofficial; add Nightscout for history? | Phase C | LibreLinkUp now, Nightscout optional |
 | 5 | Mail provider(s) to connect, and which store emails | Phase D | — |
-| 6 | Candles data provider and budget | Phase E | Start free, upgrade only if limits bite |
-| 7 | Sharia screening standard (AAOIFI, S&P, MSCI, or "show all") | Phase E | Show criteria, owner chooses |
+| 6 | Candles data provider and budget | Phase E | Decided: free Twelve Data, CoinGecko and SEC EDGAR; upgrade only with approval |
+| 7 | Sharia screening standard (AAOIFI, S&P, MSCI, or "show all") | Phase E | Built: AAOIFI, DJIM, MSCI presets, every limit editable, criteria shown |
 | 8 | WhatsApp: exports only, or also a Business number for suppliers | Phase F | Exports first |
 | 9 | A personal cloud worker for 24/7 monitoring (~$10–25/month) | Phase G | Decide after C and D |
 | 10 | Identity provider for hosted mode (ADR 0004) | Phase H | Later |

@@ -33,6 +33,9 @@ ERROR = "error"
 CONFIG_REQUIRED = "config_required"
 PLANNED = "planned"
 
+# Health keys are the service names the market clients report under.
+MARKET_KEYS = {"twelvedata": "twelve data", "sec_edgar": "sec edgar"}
+
 MONITORING = (
     "Checked while ALFRED runs on this PC. Nothing is checked while it's closed."
 )
@@ -92,6 +95,30 @@ CATALOGUE: tuple[Capability, ...] = (
         auth="Free key from finnhub.io",
         cost="Free (about 60 calls a minute)",
         notes="Research only.",
+    ),
+    Capability(
+        "twelvedata",
+        "Twelve Data",
+        "Markets",
+        "personal",
+        reads="Daily price history for stocks, funds and currencies (charts)",
+        writes="None",
+        auth="Free key from twelvedata.com",
+        cost="Free for personal use (8 calls a minute, 800 a day)",
+        notes="Research only. Charts are kept for 6 hours to stay inside the "
+        "free limit.",
+    ),
+    Capability(
+        "sec_edgar",
+        "SEC EDGAR",
+        "Markets",
+        "personal",
+        reads="US company filings: yearly accounts, balance sheets, filing list",
+        writes="None",
+        auth="None; the SEC asks for a contact email",
+        cost="Free",
+        notes="Research only. Funds and companies listed outside the US have "
+        "no filings here.",
     ),
     Capability(
         "anthropic",
@@ -160,8 +187,7 @@ CATALOGUE: tuple[Capability, ...] = (
         reads="Orders, delivery runs, stock by yard, stock on its way, money "
         "owed, unanswered inquiries (customers by order number only)",
         writes="None",
-        auth="One read-only key from your developer, kept in Windows' "
-        "credential vault",
+        auth="One read-only key from your developer, kept in Windows' credential vault",
         cost="Free (your developer adds the API once; see jarvis/OPS_API.md)",
         notes="Checked every 15 minutes while ALFRED runs. A refused key stops "
         "the checks until you enter a new one.",
@@ -188,18 +214,6 @@ CATALOGUE: tuple[Capability, ...] = (
         cost="Free",
         notes="Not connected: the ad platforms' app review can take weeks. "
         "Enter ad spend on the Store page meanwhile.",
-    ),
-    Capability(
-        "market_candles",
-        "Price history and indicators",
-        "Markets",
-        "personal",
-        reads="Price candles for charts, RSI, MACD",
-        writes="None",
-        auth="Key (Twelve Data, Alpha Vantage, Polygon or FMP)",
-        cost="Free tiers are small; usable plans about $30–80 a month",
-        notes="Paid plan needs your approval first.",
-        phase="E",
     ),
     Capability(
         "whatsapp_export",
@@ -400,7 +414,7 @@ def status_for(cap: Capability, rt, personal_store=None, calendar=None) -> dict:
         out = _from_health(shopify_key(shop), "Connected; not checked yet.")
         out["account"] = shop
         return out
-    if cap.id in ("coingecko", "finnhub"):
+    if cap.id in ("coingecko", "finnhub", "twelvedata", "sec_edgar"):
         if not rt.on("markets"):
             return {
                 "status": DISCONNECTED,
@@ -412,7 +426,19 @@ def status_for(cap: Capability, rt, personal_store=None, calendar=None) -> dict:
                 "status": CONFIG_REQUIRED,
                 "message": "Add a free Finnhub key on the Markets page to see stocks.",
             }
-        return _from_health(cap.id, "Ready; not called yet.")
+        if cap.id == "twelvedata" and not rt.markets.has_history_key():
+            return {
+                "status": CONFIG_REQUIRED,
+                "message": "Add a free Twelve Data key in Markets, Research "
+                "settings, for stock charts.",
+            }
+        if cap.id == "sec_edgar" and not rt.markets.research_settings()["sec_contact"]:
+            return {
+                "status": CONFIG_REQUIRED,
+                "message": "Add the contact email the SEC asks for in Markets, "
+                "Research settings.",
+            }
+        return _from_health(MARKET_KEYS.get(cap.id, cap.id), "Ready; not called yet.")
     if cap.id in ("librelinkup", "nightscout"):
         health = getattr(rt, "health", None)
         if health is None or not rt.on("health"):
@@ -543,6 +569,10 @@ def _probe(cap_id: str, rt, calendar=None):
 
         key = rt.markets.secrets.get_secret(SECRET_FINNHUB)
         return "finnhub", lambda: rt.markets.stocks_factory(key).quote("AAPL")
+    if cap_id == "twelvedata":
+        return "twelve data", lambda: rt.markets.history_client().series("AAPL", 2)
+    if cap_id == "sec_edgar":
+        return "sec edgar", lambda: rt.markets.edgar().tickers()
     if cap_id in ("librelinkup", "nightscout"):
         # sync() records its own result; force a real call now.
         return cap_id, None if rt.health is None else (lambda: _health_probe(rt.health))
