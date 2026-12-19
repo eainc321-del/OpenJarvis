@@ -3,7 +3,7 @@ import { ArrowRight, RefreshCw } from 'lucide-react';
 import { IntelligenceCore } from '../core/IntelligenceCore';
 import { useProfile } from './profile';
 
-function Frame({ children, coreState = 'idle' }: { children: ReactNode; coreState?: 'idle' | 'thinking' | 'error' }) {
+export function Frame({ children, coreState = 'idle' }: { children: ReactNode; coreState?: 'idle' | 'thinking' | 'error' }) {
   return (
     <div className="jos-root relative h-full w-full overflow-auto">
       <div className="jos-backdrop" aria-hidden="true" />

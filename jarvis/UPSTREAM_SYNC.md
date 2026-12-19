@@ -114,3 +114,15 @@ Keep this list current. It is the checklist for every upstream merge.
 | `frontend/src/App.tsx`, `frontend/src/os/shell/nav.ts` | Route and navigation for `/background` | G |
 | `frontend/src/os/modules/alerts.ts`, `frontend/src/os/modules/api.ts` | Pop-up polling says whether the window is in view; background API | G |
 | `frontend/src/os/pages/IntegrationsPage.tsx`, `frontend/src/os/pages/MarketsPage.tsx` | "Checked 24/7" labels; watchlist news choice | G |
+| `src/openjarvis/modules/runtime.py` | `tool_groups()` per department; each group's tools logged by the Workforce; `rt.workforce` | H |
+| `src/openjarvis/modules/model_router.py` | `AGENT` context variable recorded on each ledger entry; `spent_by_agent()` | H |
+| `src/openjarvis/modules/workspaces.py` | Templates on create; Workforce per workspace; `workforce_delegate` when there is a team; hosted mode: per-person visible workspaces and active workspace, `chat_for()` | H |
+| `src/openjarvis/modules/routes.py` | `/workforce*` and `/workspace-templates` routes; notifications and pop-ups filtered in hosted mode | H |
+| `src/openjarvis/server/app.py` | Installs hosted mode (sign-in routes and gate) when `ALFRED_HOSTED=1` | H |
+| `src/openjarvis/server/auth_middleware.py` | `check_bind_safety` accepts a hosted install (it has its own sign-in) | H |
+| `tests/personal/test_store_module.py` | The delegate tool is left out of the expected store tool set | H |
+| `frontend/src/App.tsx`, `frontend/src/os/shell/nav.ts`, `frontend/src/os/shell/Rail.tsx` | Routes for `/workforce` and `/sharing`; hosted menu hides owner pages and health; signed-in email at the foot | H |
+| `frontend/src/os/shell/OsLayout.tsx` | Sign-in screen first on a hosted install | H |
+| `frontend/src/App.tsx` | Upstream analytics opt-in pop-up never shown on a hosted install | H |
+| `frontend/src/os/pages/WorkspacesPage.tsx` | Template picker; rename and delete follow the hosted role | H |
+| `frontend/src/os/personal/Onboarding.tsx` | `Frame` exported for the sign-in screen | H |

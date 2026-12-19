@@ -61,6 +61,7 @@ class Workspace:
     name: str
     kind: str  # "personal" or "business"
     created_at: float
+    template: str = ""  # templates.py, for business workspaces
 
     @property
     def private(self) -> bool:
@@ -115,6 +116,7 @@ class WorkspaceManager:
             self.home / "notifications.json", clock=lambda: self.clock()
         )
         self.agent: Any = None
+        self.hosted: Any = None  # a shared hosted install (ADR 0021)
         self.engine: Any = None  # the server's engine, for module writing
         self.model = ""
         self._upgrade()
@@ -266,8 +268,20 @@ class WorkspaceManager:
             )
         )
 
-    def list(self) -> list[Workspace]:
+    def all_workspaces(self) -> list[Workspace]:
+        """Every workspace, whoever is asking."""
         return [Workspace(**w) for w in self._read().get("workspaces") or []]
+
+    def visible_ids(self) -> Optional[set]:
+        """In a hosted install, the asker's workspaces; None means all."""
+        from openjarvis.modules.hosted import CURRENT
+
+        viewer = CURRENT.get()
+        return None if viewer is None else set(viewer.roles)
+
+    def list(self) -> list[Workspace]:
+        seen = self.visible_ids()
+        return [w for w in self.all_workspaces() if seen is None or w.id in seen]
 
     def get(self, ws_id: str) -> Workspace:
         for w in self.list():
@@ -276,6 +290,11 @@ class WorkspaceManager:
         raise KeyError(ws_id)
 
     def active(self) -> Workspace:
+        from openjarvis.modules.hosted import CURRENT
+
+        viewer = CURRENT.get()
+        if viewer is not None:
+            return self.get(viewer.active)
         data = self._read()
         try:
             return self.get(data.get("active") or PERSONAL)
@@ -283,6 +302,15 @@ class WorkspaceManager:
             return self.get(PERSONAL)
 
     def set_active(self, ws_id: str) -> Workspace:
+        from openjarvis.modules.hosted import CURRENT
+
+        viewer = CURRENT.get()
+        if viewer is not None and self.hosted is not None:
+            # Each person's own choice; nobody else's screen changes.
+            ws = self.get(ws_id)
+            self.hosted.members.choose(viewer.email, ws.id)
+            viewer.active = ws.id
+            return ws
         with self._lock:
             ws = self.get(ws_id)
             data = self._read()
@@ -291,7 +319,14 @@ class WorkspaceManager:
         self.sync_agent()
         return ws
 
-    def create(self, name: str, kind: str = "business") -> Workspace:
+    def create(
+        self, name: str, kind: str = "business", template: str = ""
+    ) -> Workspace:
+        if template:
+            from openjarvis.modules.templates import BY_ID as TEMPLATES
+
+            if template not in TEMPLATES:
+                raise ValueError("Pick one of the listed templates.")
         if kind != "business":
             raise ValueError("There is one Personal workspace; new ones are business.")
         name = _clean_name(name)
@@ -302,11 +337,20 @@ class WorkspaceManager:
                 raise ValueError(f"Up to {MAX_WORKSPACES} workspaces.")
             if any(w["name"].lower() == name.lower() for w in items):
                 raise ValueError("A workspace already has that name.")
-            ws = Workspace(_new_id(name), name, kind, time.time())
+            ws = Workspace(_new_id(name), name, kind, time.time(), template)
             items.append(asdict(ws))
             data["workspaces"] = items
             self._folder(ws.id).mkdir(parents=True, exist_ok=True)
             self._write(data)
+        from openjarvis.modules.hosted import CURRENT
+
+        viewer = CURRENT.get()
+        if viewer is not None and viewer.is_owner:
+            viewer.roles[ws.id] = "owner"  # hosted: the owner's, from now on
+        if template:
+            from openjarvis.modules.templates import apply
+
+            apply(self.runtime(ws.id), template)
         return ws
 
     def rename(self, ws_id: str, name: str) -> Workspace:
@@ -342,6 +386,8 @@ class WorkspaceManager:
             self._runtimes.pop(ws_id, None)
             shutil.rmtree(self._folder(ws_id), ignore_errors=True)
             self.executive.forget_workspace(ws_id)
+        if self.hosted is not None:
+            self.hosted.members.forget_workspace(ws_id)
         self.sync_agent()
 
     # -- runtimes -------------------------------------------------------------
@@ -364,6 +410,9 @@ class WorkspaceManager:
                         secrets, modules=modules, approvals=approvals, workspace=ws
                     )
                 rt.model_task = lambda: self.router.last_task
+                from openjarvis.modules.workforce import Workforce
+
+                rt.workforce = Workforce(folder, clock=lambda: self.clock().timestamp())
                 comms = getattr(rt, "comms", None)
                 if comms is not None and comms.writer is None:
                     comms.writer = self.write
@@ -386,8 +435,28 @@ class WorkspaceManager:
         """Alfred's tools follow the active workspace."""
         if agent is not None:
             self.agent = agent
+        if self.hosted is not None:
+            from openjarvis.modules.hosted import CURRENT
+
+            if CURRENT.get() is not None:
+                return  # in a hosted install the tools follow each chat instead
         if self.agent is not None:
             self.runtime().sync_agent(self.agent)
+            self._sync_executive(self.agent)
+
+    def chat_for(self, viewer: Any) -> None:
+        """Hosted: point the assistant at the asker's workspace for one chat.
+
+        Called with the chat lock held, so no other chat is running. The
+        install-wide active workspace is set too, for tools that run on a
+        worker thread without the asker's context.
+        """
+        with self._lock:
+            data = self._read()
+            data["active"] = viewer.active
+            self._write(data)
+        if self.agent is not None:
+            self.runtime(viewer.active).sync_agent(self.agent)
             self._sync_executive(self.agent)
 
     def _queue_alert(self, alert: dict) -> None:
@@ -442,10 +511,20 @@ class WorkspaceManager:
         table = getattr(getattr(agent, "_executor", None), "_tools", None)
         if not isinstance(tools, list) or not isinstance(table, dict):
             return  # not an agent that runs tools
-        tools[:] = [t for t in tools if getattr(t, "tool_id", "") not in TOOL_NAMES]
-        for name in TOOL_NAMES:
+        from openjarvis.modules.delegate import TOOL_NAMES as DELEGATE_NAMES
+        from openjarvis.modules.delegate import WorkforceDelegate
+
+        names = TOOL_NAMES | DELEGATE_NAMES
+        tools[:] = [t for t in tools if getattr(t, "tool_id", "") not in names]
+        for name in names:
             table.pop(name, None)
-        for tool in executive_tools(self.executive, self.active(), self.heard):
+        extra = []
+        if self.team():
+            extra.append(WorkforceDelegate(self))
+        for tool in [
+            *executive_tools(self.executive, self.active(), self.heard),
+            *extra,
+        ]:
             tools.append(tool)
             table[tool.spec.name] = tool
         if getattr(agent, "_jos_exec_heard", None) is not self.heard:
@@ -462,10 +541,35 @@ class WorkspaceManager:
             except Exception:  # noqa: BLE001 - an agent we can't wrap
                 logger.debug("Could not watch agent input", exc_info=True)
 
+    def team(self) -> list[tuple[str, str]]:
+        """(department, name) of the agents ALFRED can hand work to here."""
+        rt = self.runtime()
+        wf = getattr(rt, "workforce", None)
+        if wf is None:
+            return []
+        out = []
+        for dept, _ in rt.tool_groups():
+            if dept == "alfred" or any(d == dept for d, _ in out):
+                continue
+            prof = wf.profile(dept)
+            if prof["delegation"]:
+                out.append((dept, prof["name"]))
+        return out
+
     def prompt_note(self) -> str:
         ws = self.active()
         rt = self.runtime()
         note = rt.prompt_note()
+        team = self.team()
+        if team:
+            note = (
+                note
+                + "\n\nYou lead a team here: "
+                + ", ".join(f"{n} ({d})" for d, n in team)
+                + ". For a job that takes several steps inside one department, "
+                "hand it over with workforce_delegate and check the report before "
+                "you pass it on. Quick questions you answer yourself."
+            ).strip()
         where = (
             "You are working in the owner's Personal workspace."
             if ws.private

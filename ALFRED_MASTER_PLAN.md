@@ -51,7 +51,7 @@ Hard lines that hold in every phase:
 
 ## 2. Where we are today
 
-Status after Phase G (branch `claude/tender-davinci-3kbs1l`, ADRs 0013 to 0020). Three labels are used throughout:
+Status after Phase H (branch `claude/tender-davinci-3kbs1l`, ADRs 0013 to 0021). Three labels are used throughout:
 - **Built:** works end to end and is tested.
 - **Demo:** visual or sample behaviour, not connected to real data.
 - **Planned:** not started.
@@ -96,10 +96,13 @@ Status after Phase G (branch `claude/tender-davinci-3kbs1l`, ADRs 0013 to 0020).
 | New alerts: order spike, new supplier quote, watchlist news, glucose patterns | Built | Phase G. News follows the chosen label (confirmed only by default). |
 | Phone notifications (ntfy) | Built, needs setup | Phase G. Free; private topic; short messages by default, health always short; only when away by default. |
 | Cloud worker for checks with the PC off | Built, not deployed | Phase G, ADR 0020. Same code headless (`deploy/worker/`); pairing, encrypted sync of chosen modules only, glucose needs a yes. Needs a server the owner rents (~$5–25/month). |
-| Multi-user workspaces on one server | Planned | Phase H (see section 5). Workspaces inside one install are built (Phase A). |
+| Workforce page: each department's role, tools, permissions, budget, performance and history; rename, colour, note | Built | Phase H, ADR 0021. Operate → Workforce. |
+| Delegation: ALFRED (or you) hands a department a task | Built | Phase H. Only that department's tools; budget per agent; changes still go to Approvals. |
+| Business templates: online store, containers, online finance (education only), education, research peptides | Built | Phase H. Switch modules on and give each department a starting note. |
+| Shared hosted ALFRED: Google sign-in, roles per workspace, audit log, encrypted backups | Built, not deployed | Phase H, ADR 0021 (`deploy/hosted/`). Needs a server (~$5–25/month) and the owner's own Google sign-in client. Personal and health never there. |
 | Windows installer and shareable zip | Built | `scripts/windows/`, `jarvis/HOME_SETUP.md`. |
 
-Test baseline: 1,018 Python tests in the personal, server and analytics suites, 208 frontend tests, plus the upstream suite (10,239 at Phase 0, see `jarvis/BASELINE.md`).
+Test baseline: 1,041 Python tests in the personal, server and analytics suites, 214 frontend tests, plus the upstream suite (10,239 at Phase 0, see `jarvis/BASELINE.md`).
 
 ---
 
@@ -454,7 +457,7 @@ Each phase ends with a report to the owner (section 12) and waits for approval b
 | 7 | Sharia screening standard (AAOIFI, S&P, MSCI, or "show all") | Phase E | Built: AAOIFI, DJIM, MSCI presets, every limit editable, criteria shown |
 | 8 | WhatsApp: exports only, or also a Business number for suppliers | Phase F | Exports first |
 | 9 | A personal cloud worker for 24/7 monitoring (~$10–25/month) | Phase G | Decide after C and D |
-| 10 | Identity provider for hosted mode (ADR 0004) | Phase H | Later |
+| 10 | Identity provider for hosted mode (ADR 0004) | Phase H | Built with Google by default (ADR 0021); any OpenID Connect provider by settings |
 
 ---
 

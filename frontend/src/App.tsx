@@ -17,6 +17,9 @@ import { ApprovalsPage } from './os/pages/ApprovalsPage';
 import { NotificationsPage } from './os/pages/NotificationsPage';
 import { IntegrationsPage } from './os/pages/IntegrationsPage';
 import { BackgroundPage } from './os/pages/BackgroundPage';
+import { SharingPage } from './os/pages/SharingPage';
+import { useHosted } from './os/hosted/session';
+import { WorkforcePage } from './os/pages/WorkforcePage';
 import { ExecutivePage } from './os/pages/ExecutivePage';
 import { MemoryPage } from './os/pages/MemoryPage';
 import { CostsPage } from './os/pages/CostsPage';
@@ -65,6 +68,7 @@ export default function App() {
   const optInModalOpen = useAppStore((s) => s.optInModalOpen);
   const setOptInModalOpen = useAppStore((s) => s.setOptInModalOpen);
   const markOptInModalSeen = useAppStore((s) => s.markOptInModalSeen);
+  const hostedPhase = useHosted((s) => s.phase);
   const savings = useAppStore((s) => s.savings);
 
   // Apply theme class to <html>
@@ -229,6 +233,8 @@ export default function App() {
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="integrations" element={<IntegrationsPage />} />
           <Route path="background" element={<BackgroundPage />} />
+          <Route path="workforce" element={<WorkforcePage />} />
+          <Route path="sharing" element={<SharingPage />} />
           <Route path="executive" element={<ExecutivePage />} />
           <Route path="memory" element={<MemoryPage />} />
           <Route path="costs" element={<CostsPage />} />
@@ -243,7 +249,8 @@ export default function App() {
       </Routes>
       <Toaster position="bottom-right" />
       {commandPaletteOpen && <CommandPalette />}
-      {optInModalOpen && (
+      {/* Never in a shared hosted ALFRED: that's the owner's install-wide choice. */}
+      {optInModalOpen && hostedPhase === 'local' && (
         <OptInModal onClose={() => setOptInModalOpen(false)} />
       )}
     </>

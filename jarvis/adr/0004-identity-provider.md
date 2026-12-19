@@ -1,6 +1,6 @@
 # ADR 0004: Identity provider
 
-- **Status:** Proposed (needs owner decision; master plan decision 3)
+- **Status:** Decided by ADR 0021: standard OpenID Connect, Google by default, any provider by changing the issuer.
 - **Date:** 2026-12-17
 
 ## Context

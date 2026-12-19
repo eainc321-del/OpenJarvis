@@ -131,6 +131,8 @@ class ModuleRuntime:
         self.model_task: Any = lambda: ""
         # What the owner last said, so Alfred approves only when told to.
         self.heard = Heard()
+        # Set by the workspace manager (``workforce.py``).
+        self.workforce: Any = None
         register_store_executors(self.approvals, lambda: self.store)
 
     # -- what Alfred can do ----------------------------------------------------
@@ -215,37 +217,66 @@ class ModuleRuntime:
         return HEALTH_STAYS_LOCAL
 
     def tools(self) -> list:
-        out: list = []
+        return [t for _, group in self.tool_groups() for t in group]
+
+    def tool_groups(self) -> list[tuple[str, list]]:
+        """The tools of the modules that are on, by workforce department.
+
+        Each call is logged under its department when the workspace has a
+        workforce (``workforce.py``).
+        """
+        groups: list[tuple[str, list]] = []
+        approvals: list = []
+
+        def approval_tools() -> list:
+            if not approvals:
+                approvals.extend(
+                    [
+                        ApprovalsList(self.approvals),
+                        ApprovalsDecide(self.approvals, self.heard),
+                    ]
+                )
+                return approvals
+            return []
+
         if self.store_active():
-            out += [
-                *store_tools(self.store, self.approvals),
-                *insight_tools(self.connected_stores, self.modules),
-                ApprovalsList(self.approvals),
-                ApprovalsDecide(self.approvals, self.heard),
-            ]
+            groups.append(
+                (
+                    "store",
+                    [
+                        *store_tools(self.store, self.approvals),
+                        *insight_tools(self.connected_stores, self.modules),
+                    ],
+                )
+            )
+            groups.append(("alfred", approval_tools()))
         if self.email_active():
-            out += email_tools(self.comms)
-            if not self.store_active():
-                out += [
-                    ApprovalsList(self.approvals),
-                    ApprovalsDecide(self.approvals, self.heard),
-                ]
+            groups.append(("email", email_tools(self.comms)))
+            groups.append(("alfred", approval_tools()))
         if self.ops_active():
-            out += ops_tools(self.ops)
+            groups.append(("ops", ops_tools(self.ops)))
         if self.whatsapp_active():
-            out += whatsapp_tools(self.whatsapp)
+            groups.append(("whatsapp", whatsapp_tools(self.whatsapp)))
         if self.content_active():
-            out += content_tools(self.content)
-            if not self.store_active() and not self.email_active():
-                out += [
-                    ApprovalsList(self.approvals),
-                    ApprovalsDecide(self.approvals, self.heard),
-                ]
+            groups.append(("content", content_tools(self.content)))
+            groups.append(("alfred", approval_tools()))
         if self.markets_active():
-            out += markets_tools(self.markets)
+            groups.append(("markets", markets_tools(self.markets)))
         if self.health_active():
-            out += health_tools(self.health, self.heard, self.health_gate)
-        return out
+            groups.append(
+                ("health", health_tools(self.health, self.heard, self.health_gate))
+            )
+        groups = [(d, g) for d, g in groups if g]
+        wf = getattr(self, "workforce", None)
+        if wf is not None:
+            from openjarvis.modules.model_router import AGENT
+
+            def via() -> str:
+                return "chat" if AGENT.get() == "alfred" else "delegated"
+
+            for dept, group in groups:
+                wf.watch(group, dept, via)
+        return groups
 
     def _listen_to(self, agent: Any) -> None:
         """Note each message the owner sends before the agent answers it."""

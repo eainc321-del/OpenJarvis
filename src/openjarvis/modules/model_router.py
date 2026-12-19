@@ -24,6 +24,7 @@ key) keeps the routing.
 
 from __future__ import annotations
 
+import contextvars
 import json
 import logging
 import re
@@ -105,6 +106,12 @@ def _text(messages) -> tuple[str, int]:
         if role == "user":
             last = content
     return last, total
+
+
+# Which workforce agent the current model call is for (``workforce.py``).
+AGENT: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "alfred_agent", default="alfred"
+)
 
 
 class BudgetReached(RuntimeError):
@@ -230,6 +237,7 @@ class ModelRouter:
             "cost": round(_cost(model, prompt, completion), 6),
             "estimated": bool(estimated),
             "workspace": self.workspace(),
+            "agent": AGENT.get(),
             "note": note,
         }
         with self._lock:
@@ -246,6 +254,16 @@ class ModelRouter:
         month = sum(r.get("cost", 0.0) for r in rows)
         day = sum(r.get("cost", 0.0) for r in rows if r.get("day") == today)
         return round(day, 4), round(month, 4)
+
+    def spent_by_agent(self, workspace: str = "") -> dict[str, float]:
+        """This month's spend per workforce agent (in one workspace, if given)."""
+        out: dict[str, float] = {}
+        for r in self.entries():
+            if workspace and r.get("workspace") != workspace:
+                continue
+            a = r.get("agent") or "alfred"
+            out[a] = out.get(a, 0.0) + r.get("cost", 0.0)
+        return {k: round(v, 4) for k, v in out.items()}
 
     # -- budget ----------------------------------------------------------------------
 

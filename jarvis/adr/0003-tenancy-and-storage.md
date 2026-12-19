@@ -1,6 +1,6 @@
 # ADR 0003: Tenancy model and storage
 
-- **Status:** Proposed (to be finalised at the start of Phase 2)
+- **Status:** Decided for family scale by ADR 0021 (per-workspace folders, membership enforced at one gate, isolation tests). Postgres with RLS stays the path for many organisations.
 - **Date:** 2026-12-17
 - **Depends on:** master plan decisions 1 (deployment) and 2 (who the users are)
 

@@ -24,6 +24,8 @@ import {
   Settings2,
   ShoppingBag,
   SlidersHorizontal,
+  Share2,
+  UsersRound,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -50,6 +52,7 @@ export const NAV: NavSection[] = [
       { path: '/chat', label: 'Chat', icon: MessageSquare },
       { path: '/executive', label: 'Today and goals', icon: ListChecks },
       { path: '/memory', label: 'Memory', icon: Brain },
+      { path: '/workforce', label: 'Workforce', icon: UsersRound },
       { path: '/agents', label: 'Agents', icon: Bot },
       { path: '/data-sources', label: 'Data sources', icon: Database },
     ],
@@ -93,6 +96,7 @@ export const NAV: NavSection[] = [
     items: [
       { path: '/assistant', label: 'Assistant', icon: SlidersHorizontal },
       { path: '/workspaces', label: 'Workspaces', icon: Briefcase },
+      { path: '/sharing', label: 'Sharing', icon: Share2 },
       { path: '/modules', label: 'Modules', icon: Blocks },
       { path: '/integrations', label: 'Integrations', icon: Cable },
       { path: '/background', label: 'Background', icon: RadioTower },
@@ -111,3 +115,12 @@ export const titleFor = (pathname: string): string => {
   }
   return 'Command';
 };
+
+/** In a shared hosted ALFRED (ADR 0021): never there, and owner-only pages. */
+const HOSTED_NEVER = new Set(['/my-health']);
+const OWNER_ONLY = new Set(['/agents', '/data-sources', '/dashboard', '/logs', '/assistant', '/background', '/costs', '/settings', '/get-started']);
+
+export function shownInHosted(path: string, isOwner: boolean): boolean {
+  if (HOSTED_NEVER.has(path)) return false;
+  return isOwner || !OWNER_ONLY.has(path);
+}

@@ -141,9 +141,12 @@ class MarketsService(DeepMixin):
                 )
                 if lab["label"] not in wanted:
                     continue
-                key = n.get("id") or hashlib.sha1(
-                    (n.get("url") or n.get("headline") or "").encode()
-                ).hexdigest()[:12]
+                key = (
+                    n.get("id")
+                    or hashlib.sha1(
+                        (n.get("url") or n.get("headline") or "").encode()
+                    ).hexdigest()[:12]
+                )
                 out.append(
                     {
                         "id": f"markets:news:{sym}:{key}",

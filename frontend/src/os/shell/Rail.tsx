@@ -5,7 +5,8 @@ import { useCoreState } from '../core/core-state';
 import { useProfile } from '../personal/profile';
 import { Avatar } from './Avatar';
 import { useModules, isOn } from '../modules/state';
-import { NAV } from './nav';
+import { NAV, shownInHosted } from './nav';
+import { useHosted } from '../hosted/session';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 
 export function Rail() {
@@ -15,6 +16,9 @@ export function Rail() {
   const profile = useProfile((s) => s.profile);
   const assistantName = useProfile((s) => s.assistantName);
   const modules = useModules((s) => s.modules);
+  const hosted = useHosted((s) => s.phase === 'signed-in');
+  const isOwner = useHosted((s) => !!s.me?.owner);
+  const signedIn = useHosted((s) => (s.phase === 'signed-in' ? s.me?.email ?? '' : ''));
   const pending = useModules((s) => s.pending);
   const unread = useModules((s) => s.unread);
 
@@ -44,7 +48,9 @@ export function Rail() {
 
       <nav className="flex-1 overflow-y-auto px-3 pb-3" aria-label="Main">
         {NAV.map((section) => {
-          const items = section.items.filter((i) => !i.module || isOn(modules, i.module));
+          const items = section.items.filter(
+            (i) => (!i.module || isOn(modules, i.module)) && (!hosted || shownInHosted(i.path, isOwner)),
+          );
           if (items.length === 0) return null;
           return (
           <div key={section.title} className="mt-4 first:mt-2">
@@ -89,18 +95,18 @@ export function Rail() {
       {profile && (
         <button
           type="button"
-          onClick={() => navigate('/assistant')}
+          onClick={() => navigate(signedIn ? '/sharing' : '/assistant')}
           className="flex items-center gap-3 px-4 py-3 shrink-0 text-left cursor-pointer hover:bg-[rgba(128,220,232,0.04)]"
           style={{ borderTop: '1px solid var(--color-border)' }}
           title="Your name and assistant settings"
         >
-          <Avatar name={profile.display_name} color="#80DCE8" size={34} />
+          <Avatar name={signedIn || profile.display_name} color="#80DCE8" size={34} />
           <div className="flex-1 min-w-0">
             <div className="text-[14px] truncate" style={{ color: 'var(--color-text)' }}>
-              {profile.display_name}
+              {signedIn || profile.display_name}
             </div>
             <div className="flex items-center gap-1.5 text-[12px]" style={{ color: 'var(--color-text-tertiary)' }}>
-              <Lock size={11} /> Private to this computer
+              <Lock size={11} /> {signedIn ? 'Shared ALFRED' : 'Private to this computer'}
             </div>
           </div>
         </button>

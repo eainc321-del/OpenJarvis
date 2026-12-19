@@ -2,14 +2,19 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Briefcase, KeyRound, Lock, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { modulesApi, type Workspace } from '../modules/api';
+import { modulesApi, workforceApi, type Workspace, type WorkspaceTemplate } from '../modules/api';
 import { useModules } from '../modules/state';
 import { useProfile } from '../personal/profile';
+import { useHosted } from '../hosted/session';
 import { Page, errorText } from '../ui/page';
 
 function WorkspaceRow({ ws, onChanged }: { ws: Workspace; onChanged: (w: Workspace[], active: string) => void }) {
   const switchTo = useModules((s) => s.switchTo);
   const reloadPrompts = useProfile((s) => s.reloadPrompts);
+  // Shared hosted ALFRED: only admins rename, only the owner deletes.
+  const myRole = useHosted((s) => (s.phase === 'signed-in' ? s.me?.workspaces.find((w) => w.id === ws.id)?.role ?? 'viewer' : 'owner'));
+  const canRename = myRole === 'owner' || myRole === 'admin';
+  const canDelete = myRole === 'owner';
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(ws.name);
   const [confirming, setConfirming] = useState(false);
@@ -72,10 +77,10 @@ function WorkspaceRow({ ws, onChanged }: { ws: Workspace; onChanged: (w: Workspa
               Work here
             </button>
           )}
-          {!renaming && (
+          {!renaming && canRename && (
             <button type="button" className="jos-btn" onClick={() => setRenaming(true)}><Pencil size={14} /> Rename</button>
           )}
-          {!personal && !confirming && (
+          {!personal && !confirming && canDelete && (
             <button type="button" className="jos-btn" onClick={() => setConfirming(true)}><Trash2 size={14} /> Delete</button>
           )}
         </div>
@@ -102,6 +107,14 @@ export function WorkspacesPage() {
   const reloadPrompts = useProfile((s) => s.reloadPrompts);
   const [name, setName] = useState('');
   const [adding, setAdding] = useState(params.get('new') === '1');
+  const canCreate = useHosted((s) => s.phase !== 'signed-in' || !!s.me?.owner);
+  const [templates, setTemplates] = useState<WorkspaceTemplate[]>([]);
+  const [template, setTemplate] = useState('general');
+
+  useEffect(() => {
+    if (!adding || templates.length) return;
+    workforceApi.templates().then((r) => setTemplates(r.templates)).catch(() => {});
+  }, [adding, templates.length]);
 
   useEffect(() => {
     void refresh();
@@ -113,14 +126,19 @@ export function WorkspacesPage() {
 
   const create = async () => {
     try {
-      const r = await modulesApi.createWorkspace(name.trim());
+      const r = await modulesApi.createWorkspace(name.trim(), template === 'general' ? '' : template);
       setWorkspaces(r.workspaces, r.active);
       setName('');
       setAdding(false);
       setParams({});
       await switchTo(r.created.id);
       void reloadPrompts();
-      toast.success(`${r.created.name} is ready. Switch on its modules next.`);
+      toast.success(
+        template === 'general'
+          ? `${r.created.name} is ready. Switch on its modules next.`
+          : `${r.created.name} is ready, with its modules on. Connect them on Integrations.`,
+      );
+      setTemplate('general');
     } catch (e) {
       toast.error(errorText(e));
     }
@@ -131,16 +149,39 @@ export function WorkspacesPage() {
       label="Settings"
       title="Workspaces"
       intro="Keep your private life and each business apart, in this one install. Each workspace has its own modules, keys, approvals and history. ALFRED works in one at a time and only uses that one’s tools; briefings, alerts and approvals still gather from all of them."
-      actions={!adding ? <button type="button" className="jos-btn jos-btn-primary" onClick={() => setAdding(true)}><Plus size={15} /> New business</button> : undefined}
+      actions={!adding && canCreate ? <button type="button" className="jos-btn jos-btn-primary" onClick={() => setAdding(true)}><Plus size={15} /> New business</button> : undefined}
     >
       {adding && (
-        <form className="jos-panel mt-6 p-5 flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); void create(); }}>
-          <label className="grid gap-1.5 text-[14px] flex-1 min-w-[240px]" style={{ color: 'var(--color-text-secondary)' }}>
-            Business name
-            <input className="jos-input h-10" maxLength={40} placeholder="e.g. My dropshipping store" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-          </label>
-          <button type="submit" className="jos-btn jos-btn-primary" disabled={!name.trim()}>Create</button>
-          <button type="button" className="jos-btn" onClick={() => { setAdding(false); setParams({}); }}>Cancel</button>
+        <form className="jos-panel mt-6 p-5" onSubmit={(e) => { e.preventDefault(); void create(); }}>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="grid gap-1.5 text-[14px] flex-1 min-w-[240px]" style={{ color: 'var(--color-text-secondary)' }}>
+              Business name
+              <input className="jos-input h-10" maxLength={40} placeholder="e.g. My dropshipping store" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+            </label>
+            <button type="submit" className="jos-btn jos-btn-primary" disabled={!name.trim()}>Create</button>
+            <button type="button" className="jos-btn" onClick={() => { setAdding(false); setParams({}); }}>Cancel</button>
+          </div>
+          {templates.length > 0 && (
+            <fieldset className="mt-5">
+              <legend className="text-[14px] mb-2" style={{ color: 'var(--color-text-secondary)' }}>What kind of business? This only switches modules on and gives each department a starting note. Change anything later.</legend>
+              <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Kind of business">
+                {templates.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={template === t.id}
+                    className="text-left px-4 py-3 rounded-xl cursor-pointer"
+                    style={{ border: `1px solid ${template === t.id ? 'var(--color-accent)' : 'var(--color-border)'}`, background: template === t.id ? 'var(--color-accent-subtle, transparent)' : 'transparent' }}
+                    onClick={() => setTemplate(t.id)}
+                  >
+                    <span className="block text-[14px] font-medium" style={{ color: 'var(--color-text)' }}>{t.name}</span>
+                    <span className="block text-[13px] mt-0.5" style={{ color: 'var(--color-text-tertiary)' }}>{t.summary}</span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
         </form>
       )}
       <div className="mt-6 grid gap-3">

@@ -203,6 +203,30 @@ ALFRED uses the tools of the workspace you're in: switch to your business to tal
 
 The first "Hey Alfred" each day starts with your store briefing.
 
+## 14. Your AI workforce
+
+**Operate → Workforce** shows ALFRED and each department working in this
+workspace: what it does, its tools, what it may do on its own, what it asks
+you first and what it never does, its AI cost and how it's been doing.
+
+- **Edit** to give it a name, a colour, a note on how you want it to work and
+  a monthly AI budget.
+- **Give it a task** ("Which orders are late?"). It uses only its own tools
+  and reports back. Anything that would change something still waits in
+  Approvals. ALFRED can hand work to departments the same way while you chat.
+
+When you make a new business on **Workspaces**, pick what kind it is (online
+store, containers, online finance, education, research peptides) to switch
+the right modules on.
+
+## 15. Sharing a business with family (optional, costs money)
+
+Your ALFRED stays private. To work on a business together, you can run a
+second, shared ALFRED on a server of your own (about $5 to $25 a month), with
+Google sign-in and a role for each person. It never holds your Personal
+workspace or health data. Nothing is set up for you; the steps are in
+`deploy/hosted/README.md`, and **Settings → Sharing** explains it.
+
 ## Where your keys are kept
 
 On Windows, your keys (Anthropic, ElevenLabs, Shopify, Finnhub, Twelve Data, LibreLinkUp, email app passwords, the Operations key, the YouTube key, the phone alerts topic, the worker's pairing code) are kept in **Windows Credential Manager**, not in a plain file. You can see them in **Control Panel → Credential Manager → Windows Credentials**, listed as `ALFRED/...`. Each workspace has its own. **Settings → Workspaces** shows where each workspace's keys are kept.

@@ -115,7 +115,14 @@ def check_bind_safety(host: str, *, api_key: str) -> None:
     except ValueError:
         is_loop = host in ("localhost", "")
 
-    if not is_loop and not api_key:
+    # A hosted ALFRED (ADR 0021) has its own sign-in for every API request.
+    hosted = os.environ.get("ALFRED_HOSTED", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+    if not is_loop and not api_key and not hosted:
         logger.error(
             "Binding to %s requires OPENJARVIS_API_KEY to be set. "
             "Run: jarvis auth generate-key",

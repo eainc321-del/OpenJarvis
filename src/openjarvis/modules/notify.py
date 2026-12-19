@@ -372,8 +372,16 @@ class NotificationCenter:
 
 
 _KEEP_FIELDS = (
-    "id", "title", "body", "link", "kind", "priority", "at", "workspace",
-    "workspace_name", "private",
+    "id",
+    "title",
+    "body",
+    "link",
+    "kind",
+    "priority",
+    "at",
+    "workspace",
+    "workspace_name",
+    "private",
 )
 
 

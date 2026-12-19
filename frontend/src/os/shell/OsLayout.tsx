@@ -11,6 +11,8 @@ import { Rail } from './Rail';
 import { TopBar } from './TopBar';
 import { useWakeEvents } from '../voice/wakeEvents';
 import { useModuleAlerts } from '../modules/alerts';
+import { SignInScreen } from '../hosted/SignInScreen';
+import { useHosted } from '../hosted/session';
 
 /** jarvis-os: the OS shell. Replaces the upstream Layout. */
 export function OsLayout() {
@@ -27,6 +29,9 @@ export function OsLayout() {
   const setLive = useCoreStore((s) => s.setLive);
   const owner = useCoreStore((s) => s.owner);
   const assistantName = useProfile((s) => s.assistantName);
+  // A shared hosted ALFRED asks who you are first (ADR 0021).
+  const hosted = useHosted((s) => s.phase);
+  const loadHosted = useHosted((s) => s.load);
 
   // "Hey Alfred" from the background listener wakes this window.
   useWakeEvents(phase === 'ready');
@@ -38,8 +43,12 @@ export function OsLayout() {
   }, [assistantName]);
 
   useEffect(() => {
-    void boot();
-  }, [boot]);
+    void loadHosted();
+  }, [loadHosted]);
+
+  useEffect(() => {
+    if (hosted === 'local' || hosted === 'signed-in') void boot();
+  }, [boot, hosted]);
 
   useEffect(() => {
     const check = () => checkHealth().then(setApiReachable);
@@ -75,6 +84,8 @@ export function OsLayout() {
     else setLive('idle');
   }, [isStreaming, toolCalls, apiReachable, justDone, pending, setLive, owner]);
 
+  if (hosted === 'checking') return <LoadingScreen />;
+  if (hosted === 'signed-out') return <SignInScreen />;
   if (phase === 'loading') return <LoadingScreen />;
   if (phase === 'offline') return <OfflineScreen />;
   if (phase === 'setup') return <SetupScreen />;

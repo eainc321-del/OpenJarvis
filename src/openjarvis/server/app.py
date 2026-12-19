@@ -497,6 +497,12 @@ def create_app(
         start_modules(app)
     except Exception:
         logger.debug("Could not start modules", exc_info=True)
+    # Shared hosted mode (ADR 0021): off unless ALFRED_HOSTED=1. A half-set
+    # hosted install refuses to start rather than run without sign-in.
+    from openjarvis.modules.hosted import install as install_hosted
+    from openjarvis.modules.runtime import get_manager
+
+    install_hosted(app, get_manager(app))
     include_all_routes(app)
 
     # Restore SendBlue channel bindings from database on startup

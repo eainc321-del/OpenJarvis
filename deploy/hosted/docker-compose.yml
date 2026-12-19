@@ -1,0 +1,49 @@
+# A shared ALFRED on your own server, for the business workspaces you share.
+#
+#   cp deploy/hosted/.env.example deploy/hosted/.env   # then fill it in
+#   docker compose -f deploy/hosted/docker-compose.yml up -d --build
+#
+# Caddy gets a free HTTPS certificate for ALFRED_DOMAIN and is the only thing
+# open to the internet. ALFRED itself listens only inside Docker.
+# See deploy/hosted/README.md. Nothing here is started for you.
+
+services:
+  alfred:
+    build:
+      context: ../..
+      dockerfile: deploy/hosted/Dockerfile
+    restart: unless-stopped
+    environment:
+      ALFRED_PUBLIC_URL: https://${ALFRED_DOMAIN:?set ALFRED_DOMAIN in deploy/hosted/.env}
+      ALFRED_OWNER_EMAIL: ${ALFRED_OWNER_EMAIL:?set ALFRED_OWNER_EMAIL in deploy/hosted/.env}
+      ALFRED_OIDC_ISSUER: ${ALFRED_OIDC_ISSUER:-https://accounts.google.com}
+      ALFRED_OIDC_CLIENT_ID: ${ALFRED_OIDC_CLIENT_ID:?set ALFRED_OIDC_CLIENT_ID in deploy/hosted/.env}
+      ALFRED_OIDC_CLIENT_SECRET: ${ALFRED_OIDC_CLIENT_SECRET:?set ALFRED_OIDC_CLIENT_SECRET in deploy/hosted/.env}
+      ALFRED_BACKUP_KEY: ${ALFRED_BACKUP_KEY:?set ALFRED_BACKUP_KEY in deploy/hosted/.env}
+    volumes:
+      - alfred-data:/data
+      - ./backups:/backups
+    expose:
+      - "8000"
+    security_opt:
+      - no-new-privileges:true
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - alfred
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      ALFRED_DOMAIN: ${ALFRED_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  alfred-data:
+  caddy-data:
+  caddy-config:

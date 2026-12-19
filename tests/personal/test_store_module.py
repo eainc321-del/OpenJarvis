@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from openjarvis.core.types import ToolCall
 from openjarvis.modules.approval_tools import TOOL_NAMES as APPROVAL_TOOLS
+from openjarvis.modules.delegate import TOOL_NAMES as DELEGATE_TOOLS
 from openjarvis.modules.executive.tools import TOOL_NAMES as EXEC_TOOLS
 from openjarvis.modules.runtime import ModuleRuntime
 from openjarvis.modules.store.service import StoreService
@@ -165,7 +166,7 @@ def test_connect_saves_secrets_privately_and_turns_store_on(api, secrets, agent)
     assert "demo-client-secret" not in json.dumps(status)
     assert secrets.get_secret("shopify_client_secret") == "demo-client-secret"
     # Alfred now has the store tools.
-    assert {t.tool_id for t in agent._tools} - EXEC_TOOLS == TOOL_NAMES
+    assert {t.tool_id for t in agent._tools} - EXEC_TOOLS - DELEGATE_TOOLS == TOOL_NAMES
     assert TOOL_NAMES <= set(agent._executor._tools)
 
 
@@ -190,7 +191,7 @@ def test_switching_off_takes_tools_away_and_back(api, agent):
     mods = {m["id"]: m for m in api.get(f"{P}/modules").json()["modules"]}
     assert mods["store"]["enabled"] is False and mods["store"]["connected"] is True
     api.put(f"{P}/modules/store", json={"enabled": True})
-    assert {t.tool_id for t in agent._tools} - EXEC_TOOLS == TOOL_NAMES
+    assert {t.tool_id for t in agent._tools} - EXEC_TOOLS - DELEGATE_TOOLS == TOOL_NAMES
 
 
 def test_coming_soon_modules_cannot_be_switched_on(api):

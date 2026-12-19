@@ -630,7 +630,8 @@ export const modulesApi = {
   modify: (id: string, changes: Record<string, string | number>) => call<Approval>(`/approvals/${id}/modify`, 'POST', { changes }),
   postpone: (id: string, until: number) => call<Approval>(`/approvals/${id}/postpone`, 'POST', { until }),
   workspaces: () => call<WorkspaceList>('/workspaces'),
-  createWorkspace: (name: string) => call<WorkspaceList & { created: Workspace }>('/workspaces', 'POST', { name }),
+  createWorkspace: (name: string, template = '') =>
+    call<WorkspaceList & { created: Workspace }>('/workspaces', 'POST', template ? { name, template } : { name }),
   renameWorkspace: (id: string, name: string) => call<WorkspaceList>(`/workspaces/${id}`, 'PUT', { name }),
   deleteWorkspace: (id: string) => call<WorkspaceList>(`/workspaces/${id}`, 'DELETE'),
   switchWorkspace: (id: string) => call<WorkspaceList>('/workspaces-active', 'PUT', { id }),
@@ -641,4 +642,89 @@ export const modulesApi = {
     call<NotificationSettings>('/notifications/settings', 'PUT', s),
   integrations: () => call<{ workspace: { id: string; name: string; kind: string }; monitoring: string; items: Integration[] }>('/integrations'),
   checkIntegration: (id: string) => call<Integration>(`/integrations/${id}/check`, 'POST'),
+};
+
+// -- Workforce (Phase H) ------------------------------------------------------
+
+export interface AgentPerformance {
+  days: number;
+  tool_calls: number;
+  tool_failures: number;
+  tasks: number;
+  tasks_failed: number;
+  proposals: number;
+  approved: number;
+  rejected: number;
+  waiting: number;
+  approval_rate: number | null;
+  spent_usd: number;
+  last_active: number | null;
+}
+
+export interface AgentEntry {
+  at: number;
+  agent: string;
+  kind: 'tool' | 'task';
+  tool?: string;
+  ok?: boolean;
+  error?: string;
+  ms?: number;
+  via?: 'chat' | 'delegated';
+  task?: string;
+  report?: string;
+  tools?: string[];
+  turns?: number;
+  cost?: number;
+}
+
+export interface Agent {
+  id: string;
+  default_name: string;
+  title: string;
+  module: string | null;
+  duties: string[];
+  permissions: { alone: string[]; asks: string[]; never: string[] };
+  name: string;
+  note: string;
+  color: string;
+  monthly_usd: number;
+  delegation: boolean;
+  state: 'working' | 'needs_setup' | 'off';
+  tools: { name: string; description: string }[];
+  performance: AgentPerformance;
+  recent: AgentEntry[];
+}
+
+export interface Workforce {
+  workspace: { id: string; name: string; kind: string };
+  agents: Agent[];
+  colors: string[];
+}
+
+export interface AgentReport {
+  agent: string;
+  name: string;
+  ok: boolean;
+  report: string;
+  error: string;
+  tools: string[];
+  turns: number;
+  cost: number;
+  at: number;
+}
+
+export interface WorkspaceTemplate {
+  id: string;
+  name: string;
+  summary: string;
+  modules: string[];
+  notes: Record<string, string>;
+}
+
+export const workforceApi = {
+  get: () => call<Workforce>('/workforce'),
+  update: (id: string, body: Partial<{ name: string; note: string; color: string; monthly_usd: number; delegation: boolean }>) =>
+    call<Record<string, unknown>>(`/workforce/${encodeURIComponent(id)}`, 'PUT', body),
+  task: (id: string, task: string) => call<AgentReport>(`/workforce/${encodeURIComponent(id)}/task`, 'POST', { task }),
+  templates: () => call<{ templates: WorkspaceTemplate[] }>('/workspace-templates'),
 };

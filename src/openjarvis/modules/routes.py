@@ -429,6 +429,14 @@ def list_workspaces(mgr: WorkspaceManager = Depends(manager)) -> dict[str, Any]:
 class NewWorkspaceBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=40)
+    template: str = Field(default="", max_length=20)
+
+
+@router.get("/workspace-templates")
+def workspace_templates() -> dict[str, Any]:
+    from openjarvis.modules.templates import TEMPLATES
+
+    return {"templates": [t.record() for t in TEMPLATES]}
 
 
 @router.post("/workspaces")
@@ -436,7 +444,7 @@ def create_workspace(
     body: NewWorkspaceBody, mgr: WorkspaceManager = Depends(manager)
 ) -> dict[str, Any]:
     try:
-        ws = mgr.create(body.name)
+        ws = mgr.create(body.name, template=body.template)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"created": mgr.describe(ws), **list_workspaces(mgr)}
@@ -499,6 +507,17 @@ def list_notifications(
     limit: int = 100, mgr: WorkspaceManager = Depends(manager)
 ) -> dict[str, Any]:
     n = mgr.notifications
+    seen = mgr.visible_ids()
+    if seen is not None:
+        # Hosted: only the asker's workspaces (install-wide ones are the owner's).
+        mine = [i for i in n.list(limit=300) if i.get("workspace") in seen][
+            : max(1, min(limit, 300))
+        ]
+        return {
+            "items": mine,
+            "unread": sum(1 for i in mine if not i.get("read")),
+            "quiet_now": n.in_quiet_hours(),
+        }
     return {
         "items": n.list(limit=max(1, min(limit, 300))),
         "unread": n.unread(),
@@ -515,6 +534,15 @@ class ReadBody(BaseModel):
 def read_notifications(
     body: ReadBody, mgr: WorkspaceManager = Depends(manager)
 ) -> dict[str, Any]:
+    seen = mgr.visible_ids()
+    if seen is not None:
+        ids = [
+            i["id"]
+            for i in mgr.notifications.list(limit=300)
+            if i.get("workspace") in seen and (body.ids is None or i["id"] in body.ids)
+        ]
+        mgr.notifications.mark_read(ids)
+        return list_notifications(mgr=mgr)
     mgr.notifications.mark_read(body.ids)
     return {"unread": mgr.notifications.unread()}
 
@@ -821,6 +849,8 @@ def alerts(
     While the background monitor runs, it does the checking and this only
     hands the open window what it found since the last ask.
     """
+    if only_new and mgr.visible_ids() is not None:
+        return {"alerts": []}  # hosted: pop-ups are for the owner's own PC
     if only_new and mgr.monitor.running():
         return {"alerts": mgr.monitor.drain(visible=visible)}
     return {"alerts": mgr.alerts(only_new=only_new)}
@@ -945,6 +975,62 @@ def test_push(mgr: WorkspaceManager = Depends(manager)) -> dict:
         return mgr.push.test()
     except PushError as exc:
         raise HTTPException(502, str(exc)) from exc
+
+
+# -- workforce (Phase H) ------------------------------------------------------------
+
+
+@router.get("/workforce")
+def workforce(mgr: WorkspaceManager = Depends(manager)) -> dict[str, Any]:
+    from openjarvis.modules.workforce import listing
+
+    return listing(mgr)
+
+
+class AgentBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Optional[str] = Field(default=None, max_length=80)
+    note: Optional[str] = Field(default=None, max_length=1200)
+    color: Optional[str] = Field(default=None, max_length=20)
+    monthly_usd: Optional[float] = None
+    delegation: Optional[bool] = None
+
+
+@router.put("/workforce/{agent_id}")
+def update_agent(
+    agent_id: str, body: AgentBody, mgr: WorkspaceManager = Depends(manager)
+) -> dict[str, Any]:
+    try:
+        return mgr.runtime().workforce.update(agent_id, **body.model_dump())
+    except KeyError:
+        raise HTTPException(404, "No such agent.") from None
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+class TaskBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    task: str = Field(max_length=1500)
+
+
+@router.post("/workforce/{agent_id}/task")
+def agent_task(
+    agent_id: str,
+    body: TaskBody,
+    request: Request,
+    mgr: WorkspaceManager = Depends(manager),
+) -> dict[str, Any]:
+    """The owner hands one agent a task from the Workforce page."""
+    from openjarvis.modules.delegate import DelegationError, delegate
+    from openjarvis.modules.workforce import BY_ID
+
+    if agent_id not in BY_ID:
+        raise HTTPException(404, "No such agent.")
+    mgr.install_router(request.app)
+    try:
+        return delegate(mgr, agent_id, body.task)
+    except DelegationError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 # -- integrations ---------------------------------------------------------------
