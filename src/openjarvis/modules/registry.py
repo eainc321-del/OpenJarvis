@@ -49,6 +49,15 @@ CATALOG: list[ModuleInfo] = [
         "any",
     ),
     ModuleInfo(
+        "whatsapp",
+        "WhatsApp",
+        "Chats you export from WhatsApp, read for quotes, decisions, promises, "
+        "dates and open questions, with a timeline per person and reply drafts "
+        "you send yourself. Nothing connects to WhatsApp.",
+        True,
+        "any",
+    ),
+    ModuleInfo(
         "ops",
         "Operations",
         "Your business system (orders, deliveries, stock by yard, money owed, "

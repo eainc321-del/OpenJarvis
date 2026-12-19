@@ -39,6 +39,12 @@ def new_key() -> str:
 
 
 class MailStore:
+    """Encrypted rows by kind and id. Other modules reuse it with their own key."""
+
+    key_name = KEY_NAME
+    what = "email data"
+    page = "Email"
+
     def __init__(self, path: Path, secrets) -> None:  # secrets: WorkspaceSecrets
         self.path = Path(path)
         self.secrets = secrets
@@ -50,17 +56,18 @@ class MailStore:
         if self._box is None:
             from cryptography.fernet import Fernet
 
-            key = self.secrets.get_secret(KEY_NAME)
+            key = self.secrets.get_secret(self.key_name)
             if not key:
                 if self.path.exists():
                     raise MailStoreError(
-                        "The email data's key is missing, so it can't be read. "
-                        "Erase the email data on the Email page to start again."
+                        f"The {self.what}'s key is missing, so it can't be read. "
+                        f"Erase the {self.what} on the {self.page} page to start "
+                        "again."
                     )
                 key = new_key()
-                self.secrets.set_secret(KEY_NAME, key)
-                if self.secrets.get_secret(KEY_NAME) != key:
-                    raise MailStoreError("Could not save the email data's key.")
+                self.secrets.set_secret(self.key_name, key)
+                if self.secrets.get_secret(self.key_name) != key:
+                    raise MailStoreError(f"Could not save the {self.what}'s key.")
             self._box = Fernet(key.encode("ascii"))
         return self._box
 
@@ -81,7 +88,7 @@ class MailStore:
             return json.loads(self._crypto().decrypt(blob))
         except InvalidToken as exc:
             raise MailStoreError(
-                "The email data can't be decrypted with this key."
+                f"The {self.what} can't be decrypted with this key."
             ) from exc
 
     def _load(self, kind: str) -> dict[str, dict]:
@@ -151,6 +158,6 @@ class MailStore:
         with self._lock:
             for p in (self.path, Path(f"{self.path}-journal")):
                 p.unlink(missing_ok=True)
-            self.secrets.set_secret(KEY_NAME, "")
+            self.secrets.set_secret(self.key_name, "")
             self._box = None
             self._rows = {}

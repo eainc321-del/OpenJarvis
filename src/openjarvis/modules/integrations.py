@@ -224,7 +224,8 @@ CATALOGUE: tuple[Capability, ...] = (
         writes="None",
         auth="None (you choose the chats)",
         cost="Free",
-        phase="F",
+        notes="Nothing connects to WhatsApp: a chat is as new as its last "
+        "import. Stored encrypted on this PC.",
     ),
     Capability(
         "whatsapp_business",
@@ -235,8 +236,9 @@ CATALOGUE: tuple[Capability, ...] = (
         writes="Replies (each one waits for your yes)",
         auth="Meta business verification",
         cost="Per-conversation fees",
-        notes="Doesn't give personal chat history.",
-        phase="F",
+        notes="Doesn't give personal chat history. Optional; not built until "
+        "you decide on a business number.",
+        phase="later",
     ),
     Capability(
         "youtube",
@@ -258,8 +260,9 @@ CATALOGUE: tuple[Capability, ...] = (
         writes="Posts to your own accounts (each one waits for your yes)",
         auth="Sign-in plus the platform's app review",
         cost="Free",
-        notes="Neither lets businesses read the public feed.",
-        phase="F",
+        notes="Neither lets businesses read the public feed. Needs each "
+        "platform's app review first.",
+        phase="later",
     ),
 )
 
@@ -385,9 +388,10 @@ def _from_health(key: str, configured_msg: str) -> dict:
 def status_for(cap: Capability, rt, personal_store=None, calendar=None) -> dict:
     """The light for one service, as seen from the workspace ``rt``."""
     if cap.phase:
+        when = f"phase {cap.phase}" if len(cap.phase) == 1 else cap.phase
         return {
             "status": PLANNED,
-            "message": f"Planned for phase {cap.phase}. Not built yet.",
+            "message": f"Planned for {when}. Not built yet.",
         }
     kind = getattr(rt, "kind", "personal")
     if cap.scope not in ("any", kind):
@@ -494,6 +498,27 @@ def status_for(cap: Capability, rt, personal_store=None, calendar=None) -> dict:
             out = {"status": AUTH_REQUIRED, "message": ops.last_error}
         out["account"] = ops.settings()["name"] or ops.settings()["base_url"]
         return out
+    if cap.id == "whatsapp_export":
+        chats = getattr(rt, "whatsapp", None)
+        if chats is None or not rt.on("whatsapp"):
+            return {
+                "status": DISCONNECTED,
+                "message": "The WhatsApp module is off.",
+                "off": True,
+            }
+        n = chats.status()["chats"]
+        if not n:
+            return {
+                "status": CONFIG_REQUIRED,
+                "message": "Import a chat export on the WhatsApp page.",
+            }
+        newest = max((c["last"] or "" for c in chats.chats()), default="")
+        return {
+            "status": CONFIGURED,
+            "message": f"{n} chat{'s' if n != 1 else ''} imported; newest "
+            f"message {newest[:10] or 'unknown'}. Exports only: nothing "
+            "connects to WhatsApp.",
+        }
     if cap.id == "meta_ads":
         return {
             "status": CONFIG_REQUIRED,

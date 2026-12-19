@@ -310,6 +310,18 @@ class StoreService:
             if o.get("returnStatus") in ("RETURN_REQUESTED", "IN_PROGRESS")
         ]
 
+    def units_sold(self, days: int = 30) -> dict[str, int]:
+        """Units sold per product title in the last ``days`` (not cancelled)."""
+        now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+        since = now - timedelta(days=days)  # whole hours, so it caches
+        units: dict[str, int] = defaultdict(int)
+        for o in self._orders_since(since):
+            if o.get("cancelledAt"):
+                continue
+            for li in (o.get("lineItems") or {}).get("nodes", []):
+                units[li.get("title", "?")] += int(li.get("quantity") or 0)
+        return dict(units)
+
     def products(self) -> list[dict]:
         raw = self._cached("products", lambda: self.client().products(limit=500))
         out = []
