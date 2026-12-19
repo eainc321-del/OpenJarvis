@@ -384,9 +384,20 @@ class WhatsAppService:
         """WhatsApp and email quotes side by side, with landed cost and cash."""
         rows = []
         for c in self.chats():
-            for it in self.items(c["id"])["items"]:
-                if it["kind"] != "quote":
-                    continue
+            quotes = sorted(
+                (i for i in self.items(c["id"])["items"] if i["kind"] == "quote"),
+                key=lambda i: i["ts"],
+            )
+            known: dict[str, dict] = {}  # each supplier's last stated terms
+            for it in quotes:
+                had = known.setdefault(it["who"], {})
+                filled = []
+                for k in ("moq", "lead_time", "shipping"):
+                    if it.get(k) is None and had.get(k) is not None:
+                        it = {**it, k: had[k]}
+                        filled.append(k)
+                    elif it.get(k) is not None:
+                        had[k] = it[k]
                 rows.append(
                     {
                         "id": f"wa:{c['id']}:{it['n'][0]}",
@@ -401,6 +412,9 @@ class WhatsAppService:
                         "quote": it["quote"],
                         "chat_id": c["id"],
                         "n": it["n"][0],
+                        # Terms not in this message, from the same supplier's
+                        # earlier quote in the chat.
+                        "carried": filled,
                     }
                 )
         for g in self.email_quotes() or []:
@@ -421,6 +435,7 @@ class WhatsAppService:
                         "lead_time": q.get("lead_time"),
                         "shipping": q.get("shipping"),
                         "quote": "",
+                        "carried": [],
                     }
                 )
         for q in rows:
@@ -444,7 +459,8 @@ class WhatsAppService:
         out = []
         for _, items in groups.items():
             items.sort(key=lambda q: (q["landed"] is None, q["landed"] or 0))
-            priced = [q for q in items if q["landed"] is not None]
+            # Only complete quotes (price and minimum order) compete for lowest.
+            priced = [q for q in items if q["landed"] is not None and q.get("moq")]
             for q in items:
                 q["best"] = bool(priced) and q is priced[0] and len(priced) > 1
             product = items[0]["product"]

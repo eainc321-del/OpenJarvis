@@ -145,6 +145,22 @@ def script_text(s: dict) -> str:
     return "\n".join(p for p in parts if p)
 
 
+def review_text(s: dict) -> str:
+    """The script laid out for a reviewer, section by section."""
+    out: list[str] = []
+    for label, key in (("Hooks", "hooks"), ("Beats", "beats")):
+        if s.get(key):
+            out.append(label + ":")
+            out += [f"{i}. {x}" for i, x in enumerate(s[key], 1)]
+    if s.get("caption"):
+        out.append("Caption: " + s["caption"])
+    if s.get("hashtags"):
+        out.append("Hashtags: " + " ".join("#" + h for h in s["hashtags"]))
+    if s.get("cta"):
+        out.append("Call to action: " + s["cta"])
+    return "\n".join(out)
+
+
 def _clean_list(v: Any, limit: int, size: int = 300) -> list[str]:
     if isinstance(v, str):
         v = [v]
@@ -935,7 +951,7 @@ class ContentService:
                     MODULE,
                     KIND_REVIEW,
                     f"Review post: {it['title']}",
-                    script_text(it["script"])[:1500],
+                    review_text(it["script"])[:1500],
                     {
                         "item_id": iid,
                         "brand": b["name"],

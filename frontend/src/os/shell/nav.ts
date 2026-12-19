@@ -14,6 +14,8 @@ import {
   Gauge,
   LayoutGrid,
   Mail,
+  MessageCircle,
+  Clapperboard,
   ListChecks,
   MessageSquare,
   Rocket,
@@ -55,6 +57,7 @@ export const NAV: NavSection[] = [
     title: 'Inbox',
     items: [
       { path: '/email', label: 'Email', icon: Mail, module: 'email' },
+      { path: '/whatsapp', label: 'WhatsApp', icon: MessageCircle, module: 'whatsapp' },
       { path: '/approvals', label: 'Approvals', icon: CheckCheck, badge: 'approvals' },
       { path: '/notifications', label: 'Notifications', icon: Bell, badge: 'notifications' },
     ],
@@ -65,6 +68,10 @@ export const NAV: NavSection[] = [
       { path: '/ops', label: 'Operations', icon: Container, module: 'ops' },
       { path: '/store', label: 'Store', icon: ShoppingBag, module: 'store' },
     ],
+  },
+  {
+    title: 'Create',
+    items: [{ path: '/content', label: 'Content', icon: Clapperboard, module: 'content' }],
   },
   {
     title: 'Personal',

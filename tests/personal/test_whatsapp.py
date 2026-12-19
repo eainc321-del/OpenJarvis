@@ -406,6 +406,16 @@ def test_quotes_join_email_and_the_store(svc):
     }
 
 
+def test_a_counter_offer_keeps_the_earlier_terms(svc):
+    chat = ANDROID + "15/12/2026, 12:00 - Li Wei: OK best price USD 6.95/pc for you\n"
+    cid = svc.import_export(chat.encode(), "WhatsApp Chat with Li Wei.txt")["chat"]["id"]
+    svc.update_chat(cid, product="Star projector")
+    (g,) = svc.quotes()["groups"]
+    wa = sorted((q for q in g["quotes"] if q["channel"] == "WhatsApp"), key=lambda q: q["ts"])
+    assert wa[-1]["moq"] == 200 and wa[-1]["carried"] == ["moq", "lead_time", "shipping"]
+    assert wa[-1]["landed"] == 7.85 and wa[0]["carried"] == []
+
+
 def test_draft_flags_numbers_and_is_never_sent(svc):
     cid = svc.import_export(ANDROID.encode(), "WhatsApp Chat with Li Wei.txt")["chat"][
         "id"

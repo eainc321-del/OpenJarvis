@@ -8,6 +8,8 @@ import { AssistantSettingsPage } from './os/pages/AssistantSettingsPage';
 import { ModulesPage } from './os/pages/ModulesPage';
 import { StorePage } from './os/pages/StorePage';
 import { OpsPage } from './os/pages/OpsPage';
+import { WhatsAppPage } from './os/pages/WhatsAppPage';
+import { ContentPage } from './os/pages/ContentPage';
 import { EmailPage } from './os/pages/EmailPage';
 import { MarketsPage } from './os/pages/MarketsPage';
 import { HealthPage } from './os/pages/HealthPage';
@@ -217,6 +219,8 @@ export default function App() {
           <Route path="modules" element={<ModulesPage />} />
           <Route path="store" element={<StorePage />} />
           <Route path="ops" element={<OpsPage />} />
+          <Route path="whatsapp" element={<WhatsAppPage />} />
+          <Route path="content" element={<ContentPage />} />
           <Route path="email" element={<EmailPage />} />
           <Route path="markets" element={<MarketsPage />} />
           <Route path="my-health" element={<HealthPage />} />

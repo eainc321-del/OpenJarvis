@@ -131,7 +131,7 @@ function ApprovalCard({ item, busy, onDecide, onPostpone, reload }: {
               </span>
             )}
           </div>
-          <div className="text-[14px] mt-0.5" style={{ color: item.details.includes('Warning') ? 'var(--color-warning)' : 'var(--color-text-secondary)' }}>{item.details}</div>
+          <div className="text-[14px] mt-0.5 whitespace-pre-line max-h-72 overflow-auto" style={{ color: item.details.includes('Warning') ? 'var(--color-warning)' : 'var(--color-text-secondary)' }}>{item.details}</div>
 
           <div className="mt-2.5 grid gap-1">
             <Fact label="Why">{item.reason ?? ''}</Fact>

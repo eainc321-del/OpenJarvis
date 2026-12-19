@@ -51,7 +51,7 @@ Hard lines that hold in every phase:
 
 ## 2. Where we are today
 
-Status after Phase E (branch `claude/tender-davinci-3kbs1l`, ADRs 0013 to 0018). Three labels are used throughout:
+Status after Phase F (branch `claude/tender-davinci-3kbs1l`, ADRs 0013 to 0019). Three labels are used throughout:
 - **Built:** works end to end and is tested.
 - **Demo:** visual or sample behaviour, not connected to real data.
 - **Planned:** not started.
@@ -80,7 +80,11 @@ Status after Phase E (branch `claude/tender-davinci-3kbs1l`, ADRs 0013 to 0018).
 | Email: sort, waiting/overdue, summaries, order-matched drafts, draft check, automation levels, supplier quotes | Built, needs setup | Phase D, ADR 0016. App password (IMAP/SMTP), read-only, encrypted at rest; sending only through approvals (level 3 only for checked delivery updates). |
 | Several stores, net profit, comparison, payouts, opportunities | Built, needs setup | Phase D, ADR 0016. Ad spend entered by hand; "incomplete" when a cost is missing. Meta/TikTok ad APIs planned. |
 | Operations: read-only API into a business's own system | Built, needs the business's developer | ADR 0017, `jarvis/OPS_API.md`. Today, deliveries, money owed, inquiries, stock, alerts. Nothing shown until connected. |
-| WhatsApp, content research | Planned | Phases E–F. |
+| WhatsApp: chat exports, what's in them, partner timeline, supplier comparison, reply drafts | Built | Phase F, ADR 0019. Exports only (`.txt`/`.zip`); ALFRED never connects to WhatsApp or sends. Encrypted at rest. Quotes, dates and waiting questions by rule; decisions, promises and disagreements by AI, kept only when quoted word for word. Quotes compared with email quotes, store price and units sold. |
+| WhatsApp Business number (official API) | Planned | Later, on the owner's decision. |
+| Content: brands, YouTube research, video analysis, opportunity score, scripts, rules check, library, calendar | Built, needs setup | Phase F, ADR 0019. Free YouTube key with a daily quota guard; numbers show source and date. Original scripts with a copy check. Regulated brands (research peptides) need the rules check and a named reviewer in Approvals. ALFRED never posts. |
+| Content: own Instagram/TikTok insights | Built (CSV import) | Phase F. Their APIs are planned for later. |
+| Content: assisted browsing of TikTok Creative Center and Meta Ad Library; a scheduler such as Buffer | Planned | Later. |
 | Goals by horizon, "what should I do today?" plan with reasons and sources | Built | Phase B, ADR 0014. Ranked by fixed rules; changes explained. |
 | Morning, evening and weekly briefings | Built | Phase B. Written and spoken, a section per department with its source. |
 | Recommendations in the full format | Built | Phase B. Facts and assumptions kept apart. |
@@ -92,7 +96,7 @@ Status after Phase E (branch `claude/tender-davinci-3kbs1l`, ADRs 0013 to 0018).
 | Multi-user workspaces on one server | Planned | Phase H (see section 5). Workspaces inside one install are built (Phase A). |
 | Windows installer and shareable zip | Built | `scripts/windows/`, `jarvis/HOME_SETUP.md`. |
 
-Test baseline: 951 Python tests in the personal, server and analytics suites, 196 frontend tests, plus the upstream suite (10,239 at Phase 0, see `jarvis/BASELINE.md`).
+Test baseline: 995 Python tests in the personal, server and analytics suites, 204 frontend tests, plus the upstream suite (10,239 at Phase 0, see `jarvis/BASELINE.md`).
 
 ---
 

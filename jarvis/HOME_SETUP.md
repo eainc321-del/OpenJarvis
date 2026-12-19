@@ -146,7 +146,30 @@ If your business runs on its own software (orders, dispatch, stock, invoices), A
 
 Try: "What's on today?", "Which deliveries are tomorrow?", "Who owes us money?", "What stock is oversold?", "Any inquiries waiting?".
 
-## 10. Try it
+## 10. WhatsApp chats (5 minutes per chat)
+
+ALFRED never connects to WhatsApp and never sends a message. You export a chat and import it.
+
+1. On your phone, open the chat. **Android:** tap the three dots → **More** → **Export chat** → **Without media**. **iPhone:** tap the contact or group name → **Export Chat** → **Without Media**. Send the file to yourself (email or save to Files/Drive) and put it on your PC.
+2. In ALFRED: **Modules → WhatsApp**, switch it on. On the **WhatsApp** page, pick what kind of chat it is (partner, supplier, customer, other) and click **Choose export**. A `.txt` or `.zip` works.
+3. Pick **You are** (your name in the chat). For a supplier, type the product so its quotes are compared.
+4. Click **Read with AI** for decisions, promises and disagreements. Quotes, dates and questions waiting are found without AI.
+5. Export again whenever you want it up to date: ALFRED adds only the new messages.
+
+If dates look wrong (3 April read as 4 March), change **Settings → Dates in your exports**. To remove everything: **Settings → Erase** (type ERASE).
+
+Try: "What's waiting for me in WhatsApp?", "Compare the quotes for [product]", "Draft a reply to Li agreeing to 500 at 6.95".
+
+## 11. Content: research, scripts, calendar (10 minutes)
+
+1. **Modules → Content**, switch it on. On the **Content** page, **Brands and keys**: add your brands from the presets (fitness, research peptides, dropshipping) and set their topics. Research peptides is always **regulated**.
+2. **YouTube key (free):** go to console.cloud.google.com, create a project, open **APIs & Services → Library**, enable **YouTube Data API v3**, then **Credentials → Create credentials → API key**. Click **Restrict key** and allow only YouTube Data API v3. Paste it under **Brands and keys → YouTube Data API key**. It's free for 10,000 units a day; ALFRED stops at 9,500. A search costs about 100.
+3. **Research:** search a topic; each video gets an opportunity score with its working. Videos from TikTok or Instagram: **Add a video you found** and type the numbers you see.
+4. **Write my own version** turns a video's pattern or your idea into an original script with filming notes, caption and hashtags. **Library** holds it; **Calendar** shows what's planned.
+5. **Your own results:** export your Instagram or TikTok insights as CSV and import them under **My results**.
+6. **Peptide posts:** they must pass **Rules check** and then be approved in **Approvals** with the reviewer's name. ALFRED never posts anything: you publish it, then mark it posted.
+
+## 12. Try it
 
 Say "Hey Alfred", then:
 
@@ -167,7 +190,7 @@ The first "Hey Alfred" each day starts with your store briefing.
 
 ## Where your keys are kept
 
-On Windows, your keys (Anthropic, ElevenLabs, Shopify, Finnhub, Twelve Data, LibreLinkUp, email app passwords, the Operations key) are kept in **Windows Credential Manager**, not in a plain file. You can see them in **Control Panel → Credential Manager → Windows Credentials**, listed as `ALFRED/...`. Each workspace has its own. **Settings → Workspaces** shows where each workspace's keys are kept.
+On Windows, your keys (Anthropic, ElevenLabs, Shopify, Finnhub, Twelve Data, LibreLinkUp, email app passwords, the Operations key, the YouTube key) are kept in **Windows Credential Manager**, not in a plain file. You can see them in **Control Panel → Credential Manager → Windows Credentials**, listed as `ALFRED/...`. Each workspace has its own. **Settings → Workspaces** shows where each workspace's keys are kept.
 
 ## If something's wrong
 
@@ -177,7 +200,8 @@ On Windows, your keys (Anthropic, ElevenLabs, Shopify, Finnhub, Twelve Data, Lib
 
 ## Coming later (needs you at your PC)
 
-- **WhatsApp alerts and supplier messages:** need a WhatsApp connection set up on your PC.
+- **A WhatsApp Business number for suppliers:** optional, through Meta's official Business API, only if you decide to.
+- **Instagram and TikTok insights directly, assisted browsing of TikTok Creative Center and Meta Ad Library, a posting scheduler:** later; use CSV exports and typed-in numbers until then.
 - **Ad spend from Meta and TikTok directly:** needs their app review; enter it by hand until then.
 
-Then the next modules: product research, social media and blood sugar.
+Next: ALFRED working while your PC is off (Phase G).

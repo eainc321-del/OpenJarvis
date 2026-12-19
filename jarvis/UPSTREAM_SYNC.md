@@ -96,3 +96,12 @@ Keep this list current. It is the checklist for every upstream merge.
 | `src/openjarvis/modules/runtime.py` | Markets prompt note: indicators describe the past, news labels, a screen is not a ruling, funds named for indices | E |
 | `src/openjarvis/modules/routes.py` | Markets routes for history key, research settings, technicals, fundamentals, screen, report, portfolio and holdings; symbols may contain `/` | E |
 | `src/openjarvis/modules/integrations.py`, `tests/personal/test_integrations.py` | Twelve Data and SEC EDGAR lights replace the planned `market_candles`; the planned example is now `whatsapp_export` | E |
+| `src/openjarvis/modules/registry.py` | WhatsApp and Content modules; Content replaces the planned `social` entry | F |
+| `src/openjarvis/modules/runtime.py` | WhatsApp and Content services, tools, prompt notes, alerts and briefing lines | F |
+| `src/openjarvis/modules/workspaces.py` | Gives the WhatsApp and Content services the workspace's model writer | F |
+| `src/openjarvis/modules/routes.py` | Includes the WhatsApp and Content routers | F |
+| `src/openjarvis/modules/integrations.py`, `tests/personal/test_integrations.py` | WhatsApp export and YouTube lights are built; WhatsApp Business, Instagram/TikTok and assisted browsing are planned for later; the planned example is now `assisted_browsing` | F |
+| `src/openjarvis/modules/comms/store.py` | The encrypted store takes its key name and wording from the subclass (reused for chats and content) | F |
+| `src/openjarvis/modules/store/service.py` | `units_sold(days)` for the supplier comparison | F |
+| `frontend/src/App.tsx`, `frontend/src/os/shell/nav.ts`, `frontend/src/os/pages/ModulesPage.tsx` | Routes and navigation for `/whatsapp` and `/content` | F |
+| `frontend/src/os/pages/ApprovalsPage.tsx` | Details keep their line breaks (content reviews show the script by section) | F |

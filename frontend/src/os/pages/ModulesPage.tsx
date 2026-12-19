@@ -42,6 +42,8 @@ export function ModulesPage() {
       if (enabled && id === 'markets') navigate('/markets');
       if (enabled && id === 'ops') navigate('/ops');
       if (enabled && id === 'email') navigate('/email');
+      if (enabled && id === 'whatsapp') navigate('/whatsapp');
+      if (enabled && id === 'content') navigate('/content');
     } catch (e) {
       toast.error(errorText(e));
     } finally {
